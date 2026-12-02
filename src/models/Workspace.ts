@@ -51,5 +51,8 @@ const workspaceSchema = new Schema<IWorkspace>(
   }
 );
 
+// Fast lookup of every workspace a user belongs to (GET /api/workspaces).
+workspaceSchema.index({ "members.user": 1 });
+
 const Workspace = mongoose.model<IWorkspace>("Workspace", workspaceSchema);
 export default Workspace;

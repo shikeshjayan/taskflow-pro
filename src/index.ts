@@ -37,7 +37,18 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
             errors: Object.values(err.errors || {}).map((e: any) => ({ path: e.path, message: e.message })),
         });
     }
-    res.status(500).json({ success: false, message: err?.message || 'Internal server error' });
+
+    // Services throw AppError (or any error with a numeric `status`).
+    const status =
+        typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+            ? err.status
+            : 500;
+
+    res.status(status).json({
+        success: false,
+        // Never leak raw internal/DB error messages to clients.
+        message: status >= 500 ? 'Internal server error' : err?.message || 'Request failed',
+    });
 });
 
 app.listen(PORT, () => {

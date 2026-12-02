@@ -3,8 +3,10 @@ import {
   createWorkspaceRepo,
   findWorkspacesByUserIdRepo,
   findWorkspaceByIdRepo,
+  addWorkspaceMemberRepo,
 } from "../repositories/workspaceRepository";
 import { findUserByEmail } from "../repositories/userRepository";
+import { AppError } from "../utills/AppError";
 
 interface CreateWorkspaceInput {
   title: string;
@@ -41,43 +43,45 @@ export const inviteMemberService = async (
 ) => {
   const workspace = await findWorkspaceByIdRepo(workspaceId);
   if (!workspace) {
-    const err: any = new Error("Workspace not found");
-    err.status = 404;
-    throw err;
+    throw new AppError("Workspace not found", 404);
   }
 
-  // Only an Admin of this workspace may invite new members.
+  // Only an Admin of this workspace may invite new members. `user` is
+  // populated here, and can be null if the account was deleted.
   const requester = workspace.members.find(
-    (m) => String(m.user._id) === adminId
+    (member) => member.user && String(member.user._id) === adminId
   );
   if (!requester || requester.role !== "Admin") {
-    const err: any = new Error("Only workspace Admins can invite new members");
-    err.status = 403;
-    throw err;
+    throw new AppError("Only workspace Admins can invite new members", 403);
   }
 
   const userToInvite = await findUserByEmail(memberEmail);
   if (!userToInvite) {
-    const err: any = new Error("No user found with this email");
-    err.status = 404;
-    throw err;
+    throw new AppError("No user found with this email", 404);
   }
 
-  // Prevent duplicate membership.
+  // Fast path for the common case; the repository re-checks atomically below.
   const isAlreadyMember = workspace.members.some(
-    (m) => String(m.user._id) === String(userToInvite._id)
+    (member) =>
+      member.user && String(member.user._id) === String(userToInvite._id)
   );
   if (isAlreadyMember) {
-    const err: any = new Error("User is already a member of this workspace");
-    err.status = 409;
-    throw err;
+    throw new AppError("User is already a member of this workspace", 409);
   }
 
-  workspace.members.push({
-    user: userToInvite._id as mongoose.Types.ObjectId,
+  const updatedWorkspace = await addWorkspaceMemberRepo(workspaceId, {
+    user: userToInvite._id as unknown as mongoose.Types.ObjectId,
     role: "Member",
   });
+  if (!updatedWorkspace) {
+    // The atomic filter fails for two reasons: the user was added by a
+    // concurrent request, or the workspace was deleted in the meantime.
+    const workspaceStillExists = await findWorkspaceByIdRepo(workspaceId);
+    if (!workspaceStillExists) {
+      throw new AppError("Workspace not found", 404);
+    }
+    throw new AppError("User is already a member of this workspace", 409);
+  }
 
-  await workspace.save();
-  return workspace;
+  return updatedWorkspace;
 };
