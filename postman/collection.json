@@ -25,6 +25,10 @@
     {
       "key": "workspaceId",
       "value": ""
+    },
+    {
+      "key": "boardId",
+      "value": ""
     }
   ],
   "item": [
@@ -190,6 +194,66 @@
               "mode": "raw",
               "raw": "{\n  \"email\": \"jane@example.com\",\n  \"role\": \"Member\"\n}"
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Boards",
+      "item": [
+        {
+          "name": "POST /api/boards",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/boards",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"My Board\",\n  \"description\": \"Sprint planning board\",\n  \"workspaceId\": \"{{workspaceId}}\",\n  \"background\": \"#0079bf\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/boards/workspace/:workspaceId",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/boards/workspace/{{workspaceId}}"
+          }
+        },
+        {
+          "name": "GET /api/boards/:id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/boards/{{boardId}}"
+          }
+        },
+        {
+          "name": "PATCH /api/boards/:id",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/boards/{{boardId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated Board Title\",\n  \"description\": \"Updated description\",\n  \"background\": \"#0f766e\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/boards/:id",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/boards/{{boardId}}"
           }
         }
       ]

@@ -7,6 +7,7 @@ import path from "node:path";
 
 const authRoutes = require("../src/routes/authRoutes").default;
 const workspaceRoutes = require("../src/routes/workspaceRoutes").default;
+const boardRoutes = require("../src/routes/boardRoutes").default;
 
 // Sample request bodies keyed by "METHOD /full/path".
 const sampleBodies: Record<string, unknown> = {
@@ -28,6 +29,17 @@ const sampleBodies: Record<string, unknown> = {
     email: "jane@example.com",
     role: "Member",
   },
+  "POST /api/boards": {
+    title: "My Board",
+    description: "Sprint planning board",
+    workspaceId: "{{workspaceId}}",
+    background: "#0079bf",
+  },
+  "PATCH /api/boards/:id": {
+    title: "Updated Board Title",
+    description: "Updated description",
+    background: "#0f766e",
+  },
 };
 
 // Routes that do not require a Bearer token.
@@ -41,38 +53,18 @@ const publicRoutes = new Set([
 const app = express();
 app.use("/api/auth", authRoutes);
 app.use("/api/workspaces", workspaceRoutes);
+app.use("/api/boards", boardRoutes);
 
 interface RouteInfo {
   method: string;
   path: string;
 }
 
-function collectRoutes(stack: any[], prefix = ""): RouteInfo[] {
-  const routes: RouteInfo[] = [];
-  for (const layer of stack) {
-    if (layer.route) {
-      const methods = Object.keys(layer.route.methods).map((m) => m.toUpperCase());
-      for (const method of methods) {
-        routes.push({ method, path: prefix + layer.route.path });
-      }
-    } else if (layer.name === "router" && layer.handle?.stack) {
-      const mountPath = (layer.regexp?.toString() ?? "")
-        .replace(/^\/\^/, "")
-        .replace(/\\\/\?\(\?=\\\/\|\$\)\/i$/, "")
-        .replace(/\\\//g, "/")
-        .replace(/\(\?:\(\[\^\\\/\]\+\?\)\)/g, ":param");
-      collectRoutes(layer.handle.stack, prefix + (mountPath || "")).forEach((r) =>
-        routes.push(r)
-      );
-    }
-  }
-  return routes;
-}
-
 // Simpler and reliable: manually mount known routers and read their stacks.
 function gather(): RouteInfo[] {
   const result: RouteInfo[] = [];
   const normalize = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
+
   const authStack = (authRoutes as any).stack || [];
   for (const layer of authStack) {
     if (layer.route) {
@@ -81,6 +73,7 @@ function gather(): RouteInfo[] {
       }
     }
   }
+
   const wsStack = (workspaceRoutes as any).stack || [];
   for (const layer of wsStack) {
     if (layer.route) {
@@ -89,6 +82,16 @@ function gather(): RouteInfo[] {
       }
     }
   }
+
+  const boardStack = (boardRoutes as any).stack || [];
+  for (const layer of boardStack) {
+    if (layer.route) {
+      for (const m of Object.keys(layer.route.methods)) {
+        result.push({ method: m.toUpperCase(), path: normalize(`/api/boards${layer.route.path}`) });
+      }
+    }
+  }
+
   return result;
 }
 
@@ -112,13 +115,24 @@ const tokenScript = [
   "}",
 ];
 
+function toPostmanUrl(routePath: string): string {
+  let urlPath = routePath.replace(/^\/api/, "");
+  urlPath = urlPath.replace(/:workspaceId/g, "{{workspaceId}}");
+  if (routePath.startsWith("/api/boards")) {
+    urlPath = urlPath.replace(/:id/g, "{{boardId}}");
+  } else {
+    urlPath = urlPath.replace(/:id/g, "{{workspaceId}}");
+  }
+  return `{{baseUrl}}${urlPath}`;
+}
+
 function itemFor(r: RouteInfo) {
   const key = `${r.method} ${r.path}`;
   const isPublic = publicRoutes.has(key);
   const hasBody = ["POST", "PUT", "PATCH"].includes(r.method) && sampleBodies[key];
   const req: any = {
     method: r.method,
-    url: `{{baseUrl}}${r.path.replace(/^\/api/, "").replace(/:id/g, "{{workspaceId}}")}`,
+    url: toPostmanUrl(r.path),
   };
   if (isPublic) req.auth = { type: "noauth" };
   if (hasBody) {
@@ -150,6 +164,7 @@ const collection = {
     { key: "baseUrl", value: "http://localhost:5000/api" },
     { key: "accessToken", value: "" },
     { key: "workspaceId", value: "" },
+    { key: "boardId", value: "" },
   ],
   item: Object.entries(folders).map(([name, rs]) => ({
     name,
