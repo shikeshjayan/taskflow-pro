@@ -39,7 +39,8 @@ export const getUserWorkspacesService = async (userId: string) => {
 export const inviteMemberService = async (
   workspaceId: string,
   adminId: string,
-  memberEmail: string
+  memberEmail: string,
+  role: "Admin" | "Member" = "Member"
 ) => {
   const workspace = await findWorkspaceByIdRepo(workspaceId);
   if (!workspace) {
@@ -71,7 +72,7 @@ export const inviteMemberService = async (
 
   const updatedWorkspace = await addWorkspaceMemberRepo(workspaceId, {
     user: userToInvite._id as unknown as mongoose.Types.ObjectId,
-    role: "Member",
+    role,
   });
   if (!updatedWorkspace) {
     // The atomic filter fails for two reasons: the user was added by a

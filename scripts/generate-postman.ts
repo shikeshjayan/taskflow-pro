@@ -26,6 +26,7 @@ const sampleBodies: Record<string, unknown> = {
   },
   "POST /api/workspaces/:id/invite": {
     email: "jane@example.com",
+    role: "Member",
   },
 };
 

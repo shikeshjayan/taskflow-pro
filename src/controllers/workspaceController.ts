@@ -14,6 +14,7 @@ interface CreateWorkspaceBody {
 
 interface InviteMemberBody {
   email: string;
+  role?: "Admin" | "Member";
 }
 
 const getUserId = (req: AuthRequest): string => {
@@ -63,12 +64,13 @@ export const inviteMember = async (
   try {
     const workspaceId = String(req.params.id);
     const adminId = getUserId(req);
-    const { email } = req.body as InviteMemberBody;
+    const { email, role } = req.body as InviteMemberBody;
 
     const updatedWorkspace = await inviteMemberService(
       workspaceId,
       adminId,
-      email
+      email,
+      role
     );
     res.status(200).json({
       success: true,
