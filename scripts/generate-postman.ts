@@ -157,6 +157,57 @@ const listItems: RequestItem[] = [
   { name: "Delete List", request: { method: "DELETE", header: [], url: { raw: "{{baseUrl}}/api/lists/{{listId}}", host: ["{{baseUrl}}"], path: ["api", "lists", "{{listId}}"] } }, response: [] },
 ];
 
+const taskItems: RequestItem[] = [
+  {
+    name: "Create Task",
+    request: {
+      method: "POST",
+      header: [{ key: "Content-Type", value: "application/json" }],
+      body: jsonBody({
+        title: "Design landing page",
+        description: "Create the hero and pricing sections",
+        listId: "{{listId}}",
+        priority: "High",
+        dueDate: "2026-12-15T09:00:00.000Z",
+        labels: ["design", "frontend"],
+        assignees: [],
+      }),
+      url: { raw: "{{baseUrl}}/api/tasks", host: ["{{baseUrl}}"], path: ["api", "tasks"] },
+    },
+    response: [],
+  },
+  { name: "Get Tasks By Board", request: { method: "GET", header: [], url: { raw: "{{baseUrl}}/api/tasks/board/{{boardId}}", host: ["{{baseUrl}}"], path: ["api", "tasks", "board", "{{boardId}}"] } }, response: [] },
+  { name: "Get Task By Id", request: { method: "GET", header: [], url: { raw: "{{baseUrl}}/api/tasks/{{taskId}}", host: ["{{baseUrl}}"], path: ["api", "tasks", "{{taskId}}"] } }, response: [] },
+  {
+    name: "Update Task",
+    request: {
+      method: "PATCH",
+      header: [{ key: "Content-Type", value: "application/json" }],
+      body: jsonBody({
+        title: "Updated task title",
+        description: "Revised scope",
+        priority: "Urgent",
+        dueDate: null,
+        labels: ["backend"],
+        assignees: [],
+      }),
+      url: { raw: "{{baseUrl}}/api/tasks/{{taskId}}", host: ["{{baseUrl}}"], path: ["api", "tasks", "{{taskId}}"] },
+    },
+    response: [],
+  },
+  {
+    name: "Move Task",
+    request: {
+      method: "PATCH",
+      header: [{ key: "Content-Type", value: "application/json" }],
+      body: jsonBody({ targetListId: "{{listId}}", newPosition: 0 }),
+      url: { raw: "{{baseUrl}}/api/tasks/{{taskId}}/move", host: ["{{baseUrl}}"], path: ["api", "tasks", "{{taskId}}", "move"] },
+    },
+    response: [],
+  },
+  { name: "Delete Task", request: { method: "DELETE", header: [], url: { raw: "{{baseUrl}}/api/tasks/{{taskId}}", host: ["{{baseUrl}}"], path: ["api", "tasks", "{{taskId}}"] } }, response: [] },
+];
+
 const collection = {
   info: {
     name: "TaskFlow Pro API",
@@ -170,12 +221,14 @@ const collection = {
     { key: "workspaceId", value: "", type: "string" },
     { key: "boardId", value: "", type: "string" },
     { key: "listId", value: "", type: "string" },
+    { key: "taskId", value: "", type: "string" },
   ],
   item: [
     { name: "Auth", item: authItems },
     { name: "Workspaces", item: workspaceItems },
     { name: "Boards", item: boardItems },
     { name: "Lists", item: listItems },
+    { name: "Tasks", item: taskItems },
   ],
 };
 

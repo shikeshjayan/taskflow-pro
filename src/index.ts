@@ -7,6 +7,7 @@ import authRoutes from "./routes/authRoutes";
 import workspaceRoutes from "./routes/workspaceRoutes";
 import boardRoutes from "./routes/boardRoutes";
 import listRoutes from "./routes/listRoutes";
+import taskRoutes from "./routes/taskRoutes";
 
 if (!process.env.JWT_SECRET || !process.env.JWT_REFRESH_SECRET) {
   throw new Error("JWT_SECRET and JWT_REFRESH_SECRET must be defined");
@@ -26,6 +27,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/workspaces", workspaceRoutes);
 app.use("/api/boards", boardRoutes);
 app.use("/api/lists", listRoutes);
+app.use("/api/tasks", taskRoutes);
 
 app.get("/", (_req: Request, res: Response) => {
   res.send("TaskFlow API is running with TypeScript!");
