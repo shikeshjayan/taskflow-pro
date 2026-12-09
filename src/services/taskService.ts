@@ -2,6 +2,9 @@ import mongoose from "mongoose";
 import { findBoardByIdRepo } from "../repositories/boardRepository";
 import { findListByIdRepo } from "../repositories/listRepository";
 import { findWorkspaceByIdRepo } from "../repositories/workspaceRepository";
+import { deleteCommentsByTaskRepo } from "../repositories/commentRepository";
+import { deleteActivitiesByTaskRepo } from "../repositories/activityRepository";
+import { logActivityService } from "./activityService";
 import {
   bulkUpdateTaskPositionsRepo,
   countTasksByListRepo,
@@ -16,7 +19,8 @@ import {
 } from "../repositories/taskRepository";
 import { AppError } from "../utills/AppError";
 import { IWorkspace } from "../models/Workspace";
-import { TaskPriority } from "../models/Task";
+import { TaskPriority, ITask } from "../models/Task";
+import { emitBoardEvent } from "../config/socket";
 
 interface CreateTaskInput {
   title: string;
@@ -90,6 +94,45 @@ const assertAssigneesValid = (workspace: IWorkspace, assignees?: string[]) => {
   }
 };
 
+const sameStringSet = (first: string[], second: string[]): boolean => {
+  if (first.length !== second.length) return false;
+  const sortedFirst = [...first].sort();
+  const sortedSecond = [...second].sort();
+  return sortedFirst.every((value, index) => value === sortedSecond[index]);
+};
+
+const getChangedFields = (task: ITask, input: UpdateTaskInput): string[] => {
+  const changedFields: string[] = [];
+
+  if (input.title !== undefined && input.title !== task.title) {
+    changedFields.push("title");
+  }
+  if (input.description !== undefined && input.description !== (task.description ?? "")) {
+    changedFields.push("description");
+  }
+  if (input.priority !== undefined && input.priority !== task.priority) {
+    changedFields.push("priority");
+  }
+  if (input.dueDate !== undefined) {
+    const currentDueDate = task.dueDate ? new Date(task.dueDate).getTime() : null;
+    const nextDueDate = input.dueDate === null ? null : new Date(input.dueDate).getTime();
+    if (currentDueDate !== nextDueDate) {
+      changedFields.push("dueDate");
+    }
+  }
+  if (input.labels !== undefined && !sameStringSet(input.labels, task.labels ?? [])) {
+    changedFields.push("labels");
+  }
+  if (
+    input.assignees !== undefined &&
+    !sameStringSet(input.assignees, (task.assignees ?? []).map((assignee) => String(assignee)))
+  ) {
+    changedFields.push("assignees");
+  }
+
+  return changedFields;
+};
+
 export const createTaskService = async (
   { title, description, listId, priority, dueDate, labels, assignees }: CreateTaskInput,
   userId: string
@@ -122,6 +165,20 @@ export const createTaskService = async (
     throw new AppError("Task not found", 404);
   }
 
+  await logActivityService({
+    taskId: String(populatedTask._id),
+    boardId,
+    actorId: userId,
+    action: "TASK_CREATED",
+    details: "created this task",
+  }).catch(async (error: unknown) => {
+    // Keep the task and its required activity log consistent: if the log write
+    // fails, drop the just-created task so a retry cannot duplicate it.
+    await deleteTaskByIdRepo(String(populatedTask._id));
+    throw error;
+  });
+
+  emitBoardEvent(boardId, "task:created", { task: populatedTask });
   return populatedTask;
 };
 
@@ -153,6 +210,15 @@ export const updateTaskService = async (
   const { workspace } = await assertBoardAccess(String(task.board), userId);
   assertAssigneesValid(workspace, assignees);
 
+  const changedFields = getChangedFields(task, {
+    title,
+    description,
+    priority,
+    dueDate,
+    labels,
+    assignees,
+  });
+
   const updateData: TaskUpdateInput = {};
   if (title !== undefined) updateData.title = title;
   if (description !== undefined) updateData.description = description;
@@ -170,6 +236,17 @@ export const updateTaskService = async (
     throw new AppError("Task not found", 404);
   }
 
+  if (changedFields.length > 0) {
+    await logActivityService({
+      taskId,
+      boardId: String(task.board),
+      actorId: userId,
+      action: "TASK_UPDATED",
+      details: `updated ${changedFields.join(", ")}`,
+    });
+  }
+
+  emitBoardEvent(String(updatedTask.board), "task:updated", { task: updatedTask });
   return updatedTask;
 };
 
@@ -196,13 +273,12 @@ export const moveTaskService = async (
 
   const sourceListId = String(task.list);
   const isSameList = sourceListId === targetListId;
+  const sourceList = isSameList ? null : await findListByIdRepo(sourceListId);
 
   const sourceTasks = await findTasksByListRepo(sourceListId);
   const remainingSourceTasks = sourceTasks.filter((sourceTask) => String(sourceTask._id) !== taskId);
 
-  const targetTasks = isSameList
-    ? remainingSourceTasks
-    : await findTasksByListRepo(targetListId);
+  const targetTasks = isSameList ? remainingSourceTasks : await findTasksByListRepo(targetListId);
 
   const clampedPosition = Math.min(Math.max(newPosition, 0), targetTasks.length);
   targetTasks.splice(clampedPosition, 0, task);
@@ -228,7 +304,37 @@ export const moveTaskService = async (
 
   await bulkUpdateTaskPositionsRepo(positionUpdates);
 
-  return await findTaskByIdRepo(taskId);
+  if (!isSameList) {
+    await logActivityService({
+      taskId,
+      boardId: String(task.board),
+      actorId: userId,
+      action: "TASK_MOVED",
+      details: `moved task from "${sourceList?.title ?? "Unknown"}" to "${targetList.title}"`,
+    });
+  } else if (task.position !== clampedPosition) {
+    await logActivityService({
+      taskId,
+      boardId: String(task.board),
+      actorId: userId,
+      action: "TASK_REORDERED",
+      details: "reordered this task",
+    });
+  }
+
+  const movedTask = await findTaskByIdRepo(taskId);
+  if (!movedTask) {
+    throw new AppError("Task not found", 404);
+  }
+
+  emitBoardEvent(String(movedTask.board), "task:moved", {
+    task: movedTask,
+    sourceListId,
+    targetListId,
+    newPosition: clampedPosition,
+  });
+
+  return movedTask;
 };
 
 export const deleteTaskService = async (taskId: string, userId: string) => {
@@ -237,8 +343,12 @@ export const deleteTaskService = async (taskId: string, userId: string) => {
     throw new AppError("Task not found", 404);
   }
 
+  const boardId = String(task.board);
   const listId = String(task.list);
-  await assertBoardAccess(String(task.board), userId);
+  await assertBoardAccess(boardId, userId);
+
+  await deleteCommentsByTaskRepo(taskId);
+  await deleteActivitiesByTaskRepo(taskId);
 
   const deletedTask = await deleteTaskByIdRepo(taskId);
   if (!deletedTask) {
@@ -253,5 +363,6 @@ export const deleteTaskService = async (taskId: string, userId: string) => {
     }))
   );
 
+  emitBoardEvent(boardId, "task:deleted", { boardId, listId, taskId });
   return deletedTask;
 };

@@ -8,6 +8,8 @@ import path from "node:path";
 const authRoutes = require("../src/routes/authRoutes").default;
 const workspaceRoutes = require("../src/routes/workspaceRoutes").default;
 const boardRoutes = require("../src/routes/boardRoutes").default;
+const listRoutes = require("../src/routes/listRoutes").default;
+const taskRoutes = require("../src/routes/taskRoutes").default;
 
 // Sample request bodies keyed by "METHOD /full/path".
 const sampleBodies: Record<string, unknown> = {
@@ -40,6 +42,44 @@ const sampleBodies: Record<string, unknown> = {
     description: "Updated description",
     background: "#0f766e",
   },
+  "POST /api/lists": {
+    title: "To Do",
+    boardId: "{{boardId}}",
+  },
+  "PATCH /api/lists/reorder": {
+    boardId: "{{boardId}}",
+    orderedListIds: ["{{listId}}"],
+  },
+  "PATCH /api/lists/:id": {
+    title: "In Progress",
+  },
+  "POST /api/tasks": {
+    title: "Design login page",
+    description: "Create responsive login UI",
+    listId: "{{listId}}",
+    priority: "High",
+    dueDate: "2026-12-31T00:00:00.000Z",
+    labels: ["frontend", "auth"],
+    assignees: [],
+  },
+  "PATCH /api/tasks/:id": {
+    title: "Design login page (updated)",
+    description: "Update responsive login UI",
+    priority: "Urgent",
+    dueDate: null,
+    labels: ["frontend"],
+    assignees: [],
+  },
+  "PATCH /api/tasks/:id/move": {
+    targetListId: "{{listId}}",
+    newPosition: 0,
+  },
+  "POST /api/tasks/:taskId/comments": {
+    content: "Looks good, please also add validation states.",
+  },
+  "PATCH /api/tasks/comments/:commentId": {
+    content: "Updated comment content.",
+  },
 };
 
 // Routes that do not require a Bearer token.
@@ -54,6 +94,8 @@ const app = express();
 app.use("/api/auth", authRoutes);
 app.use("/api/workspaces", workspaceRoutes);
 app.use("/api/boards", boardRoutes);
+app.use("/api/lists", listRoutes);
+app.use("/api/tasks", taskRoutes);
 
 interface RouteInfo {
   method: string;
@@ -92,6 +134,24 @@ function gather(): RouteInfo[] {
     }
   }
 
+  const listStack = (listRoutes as any).stack || [];
+  for (const layer of listStack) {
+    if (layer.route) {
+      for (const m of Object.keys(layer.route.methods)) {
+        result.push({ method: m.toUpperCase(), path: normalize(`/api/lists${layer.route.path}`) });
+      }
+    }
+  }
+
+  const taskStack = (taskRoutes as any).stack || [];
+  for (const layer of taskStack) {
+    if (layer.route) {
+      for (const m of Object.keys(layer.route.methods)) {
+        result.push({ method: m.toUpperCase(), path: normalize(`/api/tasks${layer.route.path}`) });
+      }
+    }
+  }
+
   return result;
 }
 
@@ -118,8 +178,17 @@ const tokenScript = [
 function toPostmanUrl(routePath: string): string {
   let urlPath = routePath.replace(/^\/api/, "");
   urlPath = urlPath.replace(/:workspaceId/g, "{{workspaceId}}");
+  urlPath = urlPath.replace(/:boardId/g, "{{boardId}}");
+  urlPath = urlPath.replace(/:listId/g, "{{listId}}");
+  urlPath = urlPath.replace(/:taskId/g, "{{taskId}}");
+  urlPath = urlPath.replace(/:commentId/g, "{{commentId}}");
+
   if (routePath.startsWith("/api/boards")) {
     urlPath = urlPath.replace(/:id/g, "{{boardId}}");
+  } else if (routePath.startsWith("/api/lists")) {
+    urlPath = urlPath.replace(/:id/g, "{{listId}}");
+  } else if (routePath.startsWith("/api/tasks")) {
+    urlPath = urlPath.replace(/:id/g, "{{taskId}}");
   } else {
     urlPath = urlPath.replace(/:id/g, "{{workspaceId}}");
   }
@@ -165,6 +234,9 @@ const collection = {
     { key: "accessToken", value: "" },
     { key: "workspaceId", value: "" },
     { key: "boardId", value: "" },
+    { key: "listId", value: "" },
+    { key: "taskId", value: "" },
+    { key: "commentId", value: "" },
   ],
   item: Object.entries(folders).map(([name, rs]) => ({
     name,

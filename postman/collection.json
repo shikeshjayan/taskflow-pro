@@ -29,6 +29,18 @@
     {
       "key": "boardId",
       "value": ""
+    },
+    {
+      "key": "listId",
+      "value": ""
+    },
+    {
+      "key": "taskId",
+      "value": ""
+    },
+    {
+      "key": "commentId",
+      "value": ""
     }
   ],
   "item": [
@@ -254,6 +266,208 @@
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/boards/{{boardId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lists",
+      "item": [
+        {
+          "name": "POST /api/lists",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/lists",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"To Do\",\n  \"boardId\": \"{{boardId}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/lists/board/:boardId",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/lists/board/{{boardId}}"
+          }
+        },
+        {
+          "name": "PATCH /api/lists/reorder",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/lists/reorder",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"boardId\": \"{{boardId}}\",\n  \"orderedListIds\": [\n    \"{{listId}}\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/lists/:id",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/lists/{{listId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"In Progress\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/lists/:id",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/lists/{{listId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "item": [
+        {
+          "name": "POST /api/tasks",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Design login page\",\n  \"description\": \"Create responsive login UI\",\n  \"listId\": \"{{listId}}\",\n  \"priority\": \"High\",\n  \"dueDate\": \"2026-12-31T00:00:00.000Z\",\n  \"labels\": [\n    \"frontend\",\n    \"auth\"\n  ],\n  \"assignees\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/tasks/board/:boardId",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tasks/board/{{boardId}}"
+          }
+        },
+        {
+          "name": "PATCH /api/tasks/:id/move",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/move",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetListId\": \"{{listId}}\",\n  \"newPosition\": 0\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/tasks/:id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tasks/{{taskId}}"
+          }
+        },
+        {
+          "name": "PATCH /api/tasks/:id",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/tasks/{{taskId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Design login page (updated)\",\n  \"description\": \"Update responsive login UI\",\n  \"priority\": \"Urgent\",\n  \"dueDate\": null,\n  \"labels\": [\n    \"frontend\"\n  ],\n  \"assignees\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/tasks/:id",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/tasks/{{taskId}}"
+          }
+        },
+        {
+          "name": "POST /api/tasks/:taskId/comments",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/comments",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Looks good, please also add validation states.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/tasks/:taskId/comments",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/comments"
+          }
+        },
+        {
+          "name": "PATCH /api/tasks/comments/:commentId",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/tasks/comments/{{commentId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Updated comment content.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/tasks/comments/:commentId",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/tasks/comments/{{commentId}}"
+          }
+        },
+        {
+          "name": "GET /api/tasks/:taskId/activity",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/activity"
           }
         }
       ]

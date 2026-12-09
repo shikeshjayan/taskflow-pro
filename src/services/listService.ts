@@ -10,8 +10,12 @@ import {
   findListsByBoardRepo,
   updateListByIdRepo,
 } from "../repositories/listRepository";
+import { deleteTasksByListRepo, findTasksByListRepo } from "../repositories/taskRepository";
+import { deleteCommentsByTaskRepo } from "../repositories/commentRepository";
+import { deleteActivitiesByTaskRepo } from "../repositories/activityRepository";
 import { AppError } from "../utills/AppError";
 import { IWorkspace } from "../models/Workspace";
+import { emitBoardEvent } from "../config/socket";
 
 interface CreateListInput {
   title: string;
@@ -57,12 +61,15 @@ export const createListService = async ({ title, boardId, userId }: CreateListIn
   await assertBoardAccess(boardId, userId);
 
   const position = await countListsByBoardRepo(boardId);
-  return await createListRepo({
+  const list = await createListRepo({
     title,
     board: new mongoose.Types.ObjectId(boardId),
     position,
     createdBy: new mongoose.Types.ObjectId(userId),
   });
+
+  emitBoardEvent(boardId, "list:created", { list });
+  return list;
 };
 
 export const getListsByBoardService = async (boardId: string, userId: string) => {
@@ -87,6 +94,7 @@ export const updateListService = async (
     throw new AppError("List not found", 404);
   }
 
+  emitBoardEvent(String(updatedList.board), "list:updated", { list: updatedList });
   return updatedList;
 };
 
@@ -119,7 +127,9 @@ export const reorderListsService = async (
     orderedListIds.map((listId, index) => ({ listId, position: index }))
   );
 
-  return await findListsByBoardRepo(boardId);
+  const lists = await findListsByBoardRepo(boardId);
+  emitBoardEvent(boardId, "list:reordered", { boardId, lists });
+  return lists;
 };
 
 export const deleteListService = async (listId: string, userId: string) => {
@@ -131,6 +141,12 @@ export const deleteListService = async (listId: string, userId: string) => {
   const boardId = String(list.board);
   await assertBoardAccess(boardId, userId);
 
+  const tasks = await findTasksByListRepo(listId);
+  const taskIds = tasks.map((task) => String(task._id));
+  await deleteCommentsByTaskRepo(taskIds);
+  await deleteActivitiesByTaskRepo(taskIds);
+  await deleteTasksByListRepo(listId);
+
   const deleted = await deleteListByIdRepo(listId);
   if (!deleted) {
     throw new AppError("List not found", 404);
@@ -141,5 +157,6 @@ export const deleteListService = async (listId: string, userId: string) => {
     remainingLists.map((remainingList, index) => ({ listId: String(remainingList._id), position: index }))
   );
 
+  emitBoardEvent(boardId, "list:deleted", { boardId, listId });
   return deleted;
 };

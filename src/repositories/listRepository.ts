@@ -33,6 +33,10 @@ export const deleteListByIdRepo = async (listId: string) => {
   return await List.findByIdAndDelete(listId);
 };
 
+export const deleteListsByBoardRepo = async (boardId: string) => {
+  return await List.deleteMany({ board: boardId });
+};
+
 export const bulkUpdateListPositionsRepo = async (updates: ListPositionUpdate[]) => {
   if (updates.length === 0) return;
 
