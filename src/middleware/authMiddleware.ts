@@ -15,22 +15,32 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
         }
 
         if (!token) {
-            res.status(401).json({ message: 'Not authorized, no token provided' });
+            res.status(401).json({ success: false, message: 'Not authorized, no token provided' });
             return;
         }
 
-        const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as { id: string };
+        const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as { id: string; type?: string };
+
+        if (decoded.type !== 'access') {
+            res.status(401).json({ success: false, message: 'Invalid token type' });
+            return;
+        }
 
         const user = await findUserById(decoded.id);
 
         if (!user) {
-            res.status(401).json({ message: 'User not found' });
+            res.status(401).json({ success: false, message: 'User not found' });
+            return;
+        }
+
+        if (!user.isActive) {
+            res.status(403).json({ success: false, message: 'Account is inactive' });
             return;
         }
 
         req.user = user;
         next();
     } catch (error) {
-        res.status(401).json({ message: 'Not authorized, token invalid or expired' });
+        res.status(401).json({ success: false, message: 'Not authorized, token invalid or expired' });
     }
 };
