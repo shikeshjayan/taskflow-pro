@@ -5,10 +5,12 @@ import {
   findBoardByIdRepo,
   findBoardsByWorkspaceRepo,
   updateBoardByIdRepo,
+  UpdateBoardRepoInput,
 } from "../repositories/boardRepository";
 import { findWorkspaceByIdRepo } from "../repositories/workspaceRepository";
 import { AppError } from "../utills/AppError";
-import { IWorkspace } from "../models/Workspace";
+import { IWorkspace, IWorkspaceMember } from "../models/Workspace";
+import { IBoard } from "../models/Board";
 
 interface CreateBoardInput {
   title: string;
@@ -18,31 +20,21 @@ interface CreateBoardInput {
   userId: string;
 }
 
-interface UpdateBoardInput {
-  title?: string;
-  description?: string;
-  background?: string;
-}
-
-const getMemberId = (user: unknown): string => {
-  if (!user) return "";
-  if (typeof user === "object" && user !== null && "_id" in (user as Record<string, unknown>)) {
-    return String((user as { _id: unknown })._id);
-  }
-  return String(user);
-};
-
-const isMemberOfWorkspace = (workspace: IWorkspace, userId: string): boolean => {
-  return workspace.members.some((member) => getMemberId(member.user as unknown) === userId);
-};
-
-const isWorkspaceAdmin = (workspace: IWorkspace, userId: string): boolean => {
-  return workspace.members.some((member) => {
-    return getMemberId(member.user as unknown) === userId && member.role === "Admin";
+const isMemberOfWorkspace = (
+  workspace: IWorkspace,
+  userId: string
+): boolean => {
+  return workspace.members.some((member: IWorkspaceMember) => {
+    const memberUser = member.user as unknown;
+    if (!memberUser) return false;
+    if (typeof memberUser === "object" && memberUser !== null && "_id" in (memberUser as Record<string, unknown>)) {
+      return String((memberUser as { _id: unknown })._id) === userId;
+    }
+    return String(memberUser) === userId;
   });
 };
 
-const getWorkspaceOrThrow = async (workspaceId: string) => {
+const getWorkspaceOrThrow = async (workspaceId: string): Promise<IWorkspace> => {
   const workspace = await findWorkspaceByIdRepo(workspaceId);
   if (!workspace) {
     throw new AppError("Workspace not found", 404);
@@ -50,10 +42,24 @@ const getWorkspaceOrThrow = async (workspaceId: string) => {
   return workspace;
 };
 
-const assertWorkspaceMembership = (workspace: IWorkspace, userId: string) => {
+const assertWorkspaceMembership = (workspace: IWorkspace, userId: string): void => {
   if (!isMemberOfWorkspace(workspace, userId)) {
     throw new AppError("You are not a member of this workspace", 403);
   }
+};
+
+const isWorkspaceAdmin = (workspace: IWorkspace, userId: string): boolean => {
+  return workspace.members.some((member: IWorkspaceMember) => {
+    const memberUser = member.user as unknown;
+    let memberId = "";
+    if (!memberUser) return false;
+    if (typeof memberUser === "object" && memberUser !== null && "_id" in (memberUser as Record<string, unknown>)) {
+      memberId = String((memberUser as { _id: unknown })._id);
+    } else {
+      memberId = String(memberUser);
+    }
+    return memberId === userId && member.role === "Admin";
+  });
 };
 
 export const createBoardService = async ({
@@ -62,7 +68,7 @@ export const createBoardService = async ({
   workspaceId,
   background,
   userId,
-}: CreateBoardInput) => {
+}: CreateBoardInput): Promise<IBoard> => {
   const workspace = await getWorkspaceOrThrow(workspaceId);
   assertWorkspaceMembership(workspace, userId);
 
@@ -75,13 +81,19 @@ export const createBoardService = async ({
   });
 };
 
-export const getBoardsByWorkspaceService = async (workspaceId: string, userId: string) => {
+export const getBoardsByWorkspaceService = async (
+  workspaceId: string,
+  userId: string
+): Promise<IBoard[]> => {
   const workspace = await getWorkspaceOrThrow(workspaceId);
   assertWorkspaceMembership(workspace, userId);
   return await findBoardsByWorkspaceRepo(workspaceId);
 };
 
-export const getBoardByIdService = async (boardId: string, userId: string) => {
+export const getBoardByIdService = async (
+  boardId: string,
+  userId: string
+): Promise<IBoard> => {
   const board = await findBoardByIdRepo(boardId);
   if (!board) {
     throw new AppError("Board not found", 404);
@@ -95,8 +107,8 @@ export const getBoardByIdService = async (boardId: string, userId: string) => {
 export const updateBoardService = async (
   boardId: string,
   userId: string,
-  updateData: UpdateBoardInput
-) => {
+  updateData: UpdateBoardRepoInput
+): Promise<IBoard> => {
   const board = await findBoardByIdRepo(boardId);
   if (!board) {
     throw new AppError("Board not found", 404);
@@ -113,7 +125,10 @@ export const updateBoardService = async (
   return updatedBoard;
 };
 
-export const deleteBoardService = async (boardId: string, userId: string) => {
+export const deleteBoardService = async (
+  boardId: string,
+  userId: string
+): Promise<void> => {
   const board = await findBoardByIdRepo(boardId);
   if (!board) {
     throw new AppError("Board not found", 404);
@@ -124,6 +139,7 @@ export const deleteBoardService = async (boardId: string, userId: string) => {
 
   const isCreator = String(board.createdBy) === userId;
   const isAdmin = isWorkspaceAdmin(workspace, userId);
+
   if (!isCreator && !isAdmin) {
     throw new AppError("Only the board creator or a workspace Admin can delete this board", 403);
   }

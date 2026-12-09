@@ -13,6 +13,9 @@ build/
 # OpenCode local files
 .opencode/
 
+#AGENT.md
+AGENT.md
+    
 # Logs
 logs/
 *.log

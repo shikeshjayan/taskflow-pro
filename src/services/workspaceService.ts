@@ -1,9 +1,9 @@
 import mongoose from "mongoose";
 import {
-  addWorkspaceMemberRepo,
   createWorkspaceRepo,
-  findWorkspaceByIdRepo,
   findWorkspacesByUserIdRepo,
+  findWorkspaceByIdRepo,
+  addWorkspaceMemberRepo,
 } from "../repositories/workspaceRepository";
 import { findUserByEmail } from "../repositories/userRepository";
 import { AppError } from "../utills/AppError";
@@ -13,14 +13,6 @@ interface CreateWorkspaceInput {
   description?: string;
   userId: string;
 }
-
-const getMemberId = (user: unknown): string => {
-  if (!user) return "";
-  if (typeof user === "object" && user !== null && "_id" in (user as Record<string, unknown>)) {
-    return String((user as { _id: unknown })._id);
-  }
-  return String(user);
-};
 
 export const createWorkspaceService = async ({
   title,
@@ -55,8 +47,11 @@ export const inviteMemberService = async (
     throw new AppError("Workspace not found", 404);
   }
 
-  // Only an Admin of this workspace may invite new members.
-  const requester = workspace.members.find((member) => getMemberId(member.user as unknown) === adminId);
+  // Only an Admin of this workspace may invite new members. `user` is
+  // populated here, and can be null if the account was deleted.
+  const requester = workspace.members.find(
+    (member) => member.user && String(member.user._id) === adminId
+  );
   if (!requester || requester.role !== "Admin") {
     throw new AppError("Only workspace Admins can invite new members", 403);
   }
@@ -68,7 +63,8 @@ export const inviteMemberService = async (
 
   // Fast path for the common case; the repository re-checks atomically below.
   const isAlreadyMember = workspace.members.some(
-    (member) => getMemberId(member.user as unknown) === String(userToInvite._id)
+    (member) =>
+      member.user && String(member.user._id) === String(userToInvite._id)
   );
   if (isAlreadyMember) {
     throw new AppError("User is already a member of this workspace", 409);
@@ -78,8 +74,9 @@ export const inviteMemberService = async (
     user: userToInvite._id as unknown as mongoose.Types.ObjectId,
     role,
   });
-
   if (!updatedWorkspace) {
+    // The atomic filter fails for two reasons: the user was added by a
+    // concurrent request, or the workspace was deleted in the meantime.
     const workspaceStillExists = await findWorkspaceByIdRepo(workspaceId);
     if (!workspaceStillExists) {
       throw new AppError("Workspace not found", 404);

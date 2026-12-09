@@ -20,9 +20,18 @@ const router = express.Router();
 router.use(protect);
 
 router.post("/", validate(createBoardSchema), createBoard);
-router.get("/workspace/:workspaceId", validateObjectIdParam("workspaceId"), getBoardsByWorkspace);
+router.get(
+  "/workspace/:workspaceId",
+  validateObjectIdParam("workspaceId"),
+  getBoardsByWorkspace
+);
 router.get("/:id", validateObjectIdParam("id"), getBoardById);
-router.patch("/:id", validateObjectIdParam("id"), validate(updateBoardSchema), updateBoard);
+router.patch(
+  "/:id",
+  validateObjectIdParam("id"),
+  validate(updateBoardSchema),
+  updateBoard
+);
 router.delete("/:id", validateObjectIdParam("id"), deleteBoard);
 
 export default router;

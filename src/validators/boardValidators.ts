@@ -1,6 +1,6 @@
+import express from "express";
 import mongoose from "mongoose";
-import { NextFunction, Request, Response } from "express";
-import { ZodError, ZodSchema, z } from "zod";
+import { z, ZodError } from "zod";
 
 export const createBoardSchema = z.object({
   title: z.string().trim().min(1),
@@ -24,33 +24,39 @@ export const updateBoardSchema = z
     message: "At least one field must be provided for update",
   });
 
-export const validate =
-  (schema: ZodSchema) => (req: Request, res: Response, next: NextFunction) => {
-    try {
-      req.body = schema.parse(req.body || {});
-      next();
-    } catch (error) {
-      if (error instanceof ZodError) {
-        return res.status(422).json({
-          success: false,
-          message: "Validation failed",
-          errors: error.issues.map((issue) => ({
-            path: issue.path.join("."),
-            message: issue.message,
-          })),
-        });
-      }
-      next(error);
+export const validate = (schema: z.ZodTypeAny) => (
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) => {
+  try {
+    req.body = schema.parse(req.body || {});
+    next();
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return res.status(422).json({
+        success: false,
+        message: "Validation failed",
+        errors: error.issues.map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
     }
-  };
+    next(error);
+  }
+};
 
 // Reject non-ObjectId params early so Mongoose never throws a CastError.
-export const validateObjectIdParam =
-  (paramName: string) => (req: Request, res: Response, next: NextFunction) => {
-    const value = req.params[paramName];
-    if (!mongoose.isValidObjectId(value)) {
-      const label = paramName === "workspaceId" ? "workspace id" : "board id";
-      return res.status(400).json({ success: false, message: `Invalid ${label}` });
-    }
-    next();
-  };
+export const validateObjectIdParam = (paramName: "id" | "workspaceId") => (
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+) => {
+  const value = req.params[paramName];
+  if (!mongoose.isValidObjectId(value)) {
+    const label = paramName === "workspaceId" ? "workspace id" : "board id";
+    return res.status(400).json({ success: false, message: `Invalid ${label}` });
+  }
+  next();
+};

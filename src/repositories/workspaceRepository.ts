@@ -1,16 +1,26 @@
-import Workspace, { IWorkspace } from "../models/Workspace";
+import mongoose from "mongoose";
+import Workspace, {
+  IWorkspace,
+  IWorkspaceMember,
+} from "../models/Workspace";
 
-interface WorkspaceMemberInput {
-  user: IWorkspace["members"][number]["user"];
-  role: "Admin" | "Member";
+export interface CreateWorkspaceRepoInput {
+  title: string;
+  description?: string;
+  owner: mongoose.Types.ObjectId;
+  members: IWorkspaceMember[];
 }
 
-export const createWorkspaceRepo = async (workspaceData: Partial<IWorkspace>) => {
+export const createWorkspaceRepo = async (
+  workspaceData: CreateWorkspaceRepoInput
+): Promise<IWorkspace> => {
   const workspace = new Workspace(workspaceData);
   return await workspace.save();
 };
 
-export const findWorkspacesByUserIdRepo = async (userId: string) => {
+export const findWorkspacesByUserIdRepo = async (
+  userId: string
+): Promise<IWorkspace[]> => {
   // A user can see a workspace as its owner or as an invited member.
   return await Workspace.find({
     $or: [{ owner: userId }, { "members.user": userId }],
@@ -20,15 +30,24 @@ export const findWorkspacesByUserIdRepo = async (userId: string) => {
     .sort({ createdAt: -1 });
 };
 
-export const findWorkspaceByIdRepo = async (workspaceId: string) => {
-  return await Workspace.findById(workspaceId).populate("members.user", "name email avatar");
+export const findWorkspaceByIdRepo = async (
+  workspaceId: string
+): Promise<IWorkspace | null> => {
+  return await Workspace.findById(workspaceId).populate(
+    "members.user",
+    "name email avatar"
+  );
 };
 
 /**
- * Atomically adds a member. The filter makes the operation idempotent.
- * Returns null when the user is already a member.
+ * Atomically adds a member. The `members.user: { $ne }` filter makes the
+ * operation idempotent, so a concurrent duplicate invite cannot insert the
+ * same user twice. Returns null when the user is already a member.
  */
-export const addWorkspaceMemberRepo = async (workspaceId: string, member: WorkspaceMemberInput) => {
+export const addWorkspaceMemberRepo = async (
+  workspaceId: string,
+  member: IWorkspaceMember
+): Promise<IWorkspace | null> => {
   return await Workspace.findOneAndUpdate(
     { _id: workspaceId, "members.user": { $ne: member.user } },
     { $addToSet: { members: member } },

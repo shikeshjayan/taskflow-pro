@@ -1,7 +1,16 @@
 import express from "express";
-import { createWorkspace, getMyWorkspaces, inviteMember } from "../controllers/workspaceController";
+import {
+  createWorkspace,
+  getMyWorkspaces,
+  inviteMember,
+} from "../controllers/workspaceController";
 import { protect } from "../middleware/authMiddleware";
-import { createWorkspaceSchema, inviteMemberSchema, validate, validateId } from "../validators/workspaceValidators";
+import {
+  createWorkspaceSchema,
+  inviteMemberSchema,
+  validate,
+  validateId,
+} from "../validators/workspaceValidators";
 
 const router = express.Router();
 
