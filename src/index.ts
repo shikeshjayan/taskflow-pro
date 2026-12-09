@@ -1,11 +1,11 @@
+import "dotenv/config";
 import express, { Request, Response, NextFunction } from "express";
-import dotenv from "dotenv";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import connectDB from "./config/db";
 import authRoutes from "./routes/authRoutes";
-import cookieParser from "cookie-parser";
-
-dotenv.config();
+import workspaceRoutes from "./routes/workspaceRoutes";
+import boardRoutes from "./routes/boardRoutes";
 
 if (!process.env.JWT_SECRET || !process.env.JWT_REFRESH_SECRET) {
     throw new Error('JWT_SECRET and JWT_REFRESH_SECRET must be defined');
@@ -22,7 +22,8 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use("/api/auth", authRoutes);
-
+app.use("/api/workspaces", workspaceRoutes);
+app.use("/api/boards", boardRoutes);
 app.get("/", (req: Request, res: Response) => {
   res.send("TaskFlow API is running with TypeScript!");
 });
@@ -38,7 +39,18 @@ app.use((err: any, req: Request, res: Response, next: NextFunction) => {
             errors: Object.values(err.errors || {}).map((e: any) => ({ path: e.path, message: e.message })),
         });
     }
-    res.status(500).json({ success: false, message: err?.message || 'Internal server error' });
+
+    // Services throw AppError (or any error with a numeric `status`).
+    const status =
+        typeof err?.status === 'number' && err.status >= 400 && err.status < 600
+            ? err.status
+            : 500;
+
+    res.status(status).json({
+        success: false,
+        // Never leak raw internal/DB error messages to clients.
+        message: status >= 500 ? 'Internal server error' : err?.message || 'Request failed',
+    });
 });
 
 app.listen(PORT, () => {
