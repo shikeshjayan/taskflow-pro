@@ -208,6 +208,76 @@ const taskItems: RequestItem[] = [
   { name: "Delete Task", request: { method: "DELETE", header: [], url: { raw: "{{baseUrl}}/api/tasks/{{taskId}}", host: ["{{baseUrl}}"], path: ["api", "tasks", "{{taskId}}"] } }, response: [] },
 ];
 
+const commentItems: RequestItem[] = [
+  {
+    name: "Create Comment",
+    request: {
+      method: "POST",
+      header: [{ key: "Content-Type", value: "application/json" }],
+      body: jsonBody({ content: "Looks good - shipping this today." }),
+      url: {
+        raw: "{{baseUrl}}/api/tasks/{{taskId}}/comments",
+        host: ["{{baseUrl}}"],
+        path: ["api", "tasks", "{{taskId}}", "comments"],
+      },
+    },
+    response: [],
+  },
+  {
+    name: "Get Task Comments",
+    request: {
+      method: "GET",
+      header: [],
+      url: {
+        raw: "{{baseUrl}}/api/tasks/{{taskId}}/comments",
+        host: ["{{baseUrl}}"],
+        path: ["api", "tasks", "{{taskId}}", "comments"],
+      },
+    },
+    response: [],
+  },
+  {
+    name: "Update Comment",
+    request: {
+      method: "PATCH",
+      header: [{ key: "Content-Type", value: "application/json" }],
+      body: jsonBody({ content: "Updated comment text." }),
+      url: {
+        raw: "{{baseUrl}}/api/tasks/comments/{{commentId}}",
+        host: ["{{baseUrl}}"],
+        path: ["api", "tasks", "comments", "{{commentId}}"],
+      },
+    },
+    response: [],
+  },
+  {
+    name: "Delete Comment",
+    request: {
+      method: "DELETE",
+      header: [],
+      url: {
+        raw: "{{baseUrl}}/api/tasks/comments/{{commentId}}",
+        host: ["{{baseUrl}}"],
+        path: ["api", "tasks", "comments", "{{commentId}}"],
+      },
+    },
+    response: [],
+  },
+  {
+    name: "Get Task Activities",
+    request: {
+      method: "GET",
+      header: [],
+      url: {
+        raw: "{{baseUrl}}/api/tasks/{{taskId}}/activities",
+        host: ["{{baseUrl}}"],
+        path: ["api", "tasks", "{{taskId}}", "activities"],
+      },
+    },
+    response: [],
+  },
+];
+
 const collection = {
   info: {
     name: "TaskFlow Pro API",
@@ -222,6 +292,7 @@ const collection = {
     { key: "boardId", value: "", type: "string" },
     { key: "listId", value: "", type: "string" },
     { key: "taskId", value: "", type: "string" },
+    { key: "commentId", value: "", type: "string" },
   ],
   item: [
     { name: "Auth", item: authItems },
@@ -229,6 +300,7 @@ const collection = {
     { name: "Boards", item: boardItems },
     { name: "Lists", item: listItems },
     { name: "Tasks", item: taskItems },
+    { name: "Comments", item: commentItems },
   ],
 };
 

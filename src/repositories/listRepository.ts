@@ -1,3 +1,4 @@
+import { DeleteResult } from "mongoose";
 import List, { IList } from "../models/List";
 
 export interface ListPositionUpdate {
@@ -31,6 +32,10 @@ export const updateListByIdRepo = async (listId: string, updateData: Partial<ILi
 
 export const deleteListByIdRepo = async (listId: string) => {
   return await List.findByIdAndDelete(listId);
+};
+
+export const deleteListsByBoardRepo = async (boardId: string): Promise<DeleteResult> => {
+  return await List.deleteMany({ board: boardId });
 };
 
 export const bulkUpdateListPositionsRepo = async (updates: ListPositionUpdate[]) => {

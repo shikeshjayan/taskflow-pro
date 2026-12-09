@@ -1,4 +1,4 @@
-import { UpdateQuery } from "mongoose";
+import { DeleteResult, UpdateQuery } from "mongoose";
 import Task, { ITask } from "../models/Task";
 
 export interface TaskPositionUpdate {
@@ -50,6 +50,14 @@ export const updateTaskByIdRepo = async (taskId: string, updateData: TaskUpdateI
 
 export const deleteTaskByIdRepo = async (taskId: string) => {
   return await Task.findByIdAndDelete(taskId);
+};
+
+export const deleteTasksByListRepo = async (listId: string): Promise<DeleteResult> => {
+  return await Task.deleteMany({ list: listId });
+};
+
+export const deleteTasksByBoardRepo = async (boardId: string): Promise<DeleteResult> => {
+  return await Task.deleteMany({ board: boardId });
 };
 
 export const bulkUpdateTaskPositionsRepo = async (updates: TaskPositionUpdate[]) => {
