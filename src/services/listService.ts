@@ -12,6 +12,11 @@ import {
 } from "../repositories/listRepository";
 import { AppError } from "../utills/AppError";
 import { IWorkspace } from "../models/Workspace";
+<<<<<<< Updated upstream
+=======
+import { emitBoardEvent } from "../config/socket";
+import { boardListsCacheKey, getCache, invalidateBoardCache, setCache } from "../config/redis";
+>>>>>>> Stashed changes
 
 interface CreateListInput {
   title: string;
@@ -63,11 +68,27 @@ export const createListService = async ({ title, boardId, userId }: CreateListIn
     position,
     createdBy: new mongoose.Types.ObjectId(userId),
   });
+<<<<<<< Updated upstream
+=======
+
+  await invalidateBoardCache(boardId);
+  emitBoardEvent(boardId, "list:created", { list });
+  return list;
+>>>>>>> Stashed changes
 };
 
 export const getListsByBoardService = async (boardId: string, userId: string) => {
   await assertBoardAccess(boardId, userId);
-  return await findListsByBoardRepo(boardId);
+
+  const cacheKey = boardListsCacheKey(boardId);
+  const cachedLists = await getCache<Awaited<ReturnType<typeof findListsByBoardRepo>>>(cacheKey);
+  if (cachedLists) {
+    return cachedLists;
+  }
+
+  const lists = await findListsByBoardRepo(boardId);
+  await setCache(cacheKey, lists);
+  return lists;
 };
 
 export const updateListService = async (
@@ -87,6 +108,11 @@ export const updateListService = async (
     throw new AppError("List not found", 404);
   }
 
+<<<<<<< Updated upstream
+=======
+  await invalidateBoardCache(String(updatedList.board));
+  emitBoardEvent(String(updatedList.board), "list:updated", { list: updatedList });
+>>>>>>> Stashed changes
   return updatedList;
 };
 
@@ -119,7 +145,14 @@ export const reorderListsService = async (
     orderedListIds.map((listId, index) => ({ listId, position: index }))
   );
 
+<<<<<<< Updated upstream
   return await findListsByBoardRepo(boardId);
+=======
+  const lists = await findListsByBoardRepo(boardId);
+  await invalidateBoardCache(boardId);
+  emitBoardEvent(boardId, "list:reordered", { boardId, lists });
+  return lists;
+>>>>>>> Stashed changes
 };
 
 export const deleteListService = async (listId: string, userId: string) => {
@@ -141,5 +174,10 @@ export const deleteListService = async (listId: string, userId: string) => {
     remainingLists.map((remainingList, index) => ({ listId: String(remainingList._id), position: index }))
   );
 
+<<<<<<< Updated upstream
+=======
+  await invalidateBoardCache(boardId);
+  emitBoardEvent(boardId, "list:deleted", { boardId, listId });
+>>>>>>> Stashed changes
   return deleted;
 };

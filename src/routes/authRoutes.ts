@@ -2,12 +2,9 @@ import express from 'express';
 import { z, ZodError } from 'zod';
 import { registerUser, loginUser, logoutUser, getMe, refreshAccessToken } from '../controllers/authController';
 import { protect } from '../middleware/authMiddleware';
-import { rateLimit } from '../middleware/rateLimiter';
+import { authRateLimiter } from '../middleware/rateLimitMiddleware';
 
 const router = express.Router();
-
-const authLimiter = rateLimit(10, 15 * 60 * 1000);
-const refreshLimiter = rateLimit(30, 15 * 60 * 1000);
 
 const registerSchema = z.object({
     name: z.string().trim().min(2).max(50),
@@ -47,10 +44,12 @@ const validate = (schema: z.ZodTypeAny) => (req: express.Request, res: express.R
     }
 };
 
-router.post('/register', authLimiter, validate(registerSchema), registerUser);
-router.post('/login', authLimiter, validate(loginSchema), loginUser);
+router.use(authRateLimiter);
+
+router.post('/register', validate(registerSchema), registerUser);
+router.post('/login', validate(loginSchema), loginUser);
 router.post('/logout', logoutUser);
-router.post('/refresh', refreshLimiter, refreshAccessToken);
+router.post('/refresh', refreshAccessToken);
 router.get('/me', protect, getMe);
 
 export default router;
