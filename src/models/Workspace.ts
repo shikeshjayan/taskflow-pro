@@ -1,14 +1,14 @@
-import mongoose, { Document, Schema, Types } from "mongoose";
+import mongoose, { Document, Schema } from "mongoose";
 
 export interface IWorkspaceMember {
-  user: Types.ObjectId;
+  user: mongoose.Types.ObjectId;
   role: "Admin" | "Member";
 }
 
 export interface IWorkspace extends Document {
   title: string;
-  description: string;
-  owner: Types.ObjectId;
+  description?: string;
+  owner: mongoose.Types.ObjectId;
   members: IWorkspaceMember[];
   createdAt: Date;
   updatedAt: Date;
@@ -51,7 +51,7 @@ const workspaceSchema = new Schema<IWorkspace>(
   }
 );
 
-// Fast lookup of every workspace a user belongs to.
+// Fast lookup of every workspace a user belongs to (GET /api/workspaces).
 workspaceSchema.index({ "members.user": 1 });
 
 const Workspace = mongoose.model<IWorkspace>("Workspace", workspaceSchema);

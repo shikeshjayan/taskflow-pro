@@ -2,10 +2,10 @@ import mongoose, { Document, Schema, Types } from "mongoose";
 
 export interface IBoard extends Document {
   title: string;
-  description: string;
+  description?: string;
   workspace: Types.ObjectId;
   createdBy: Types.ObjectId;
-  background: string;
+  background?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -45,4 +45,5 @@ const boardSchema = new Schema<IBoard>(
 );
 
 const Board = mongoose.model<IBoard>("Board", boardSchema);
+
 export default Board;

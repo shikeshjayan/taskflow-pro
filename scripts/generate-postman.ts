@@ -1,310 +1,178 @@
-import fs from "fs";
-import path from "path";
+import dotenv from "dotenv";
+dotenv.config();
 
-type Header = { key: string; value: string; type?: string };
-type Body = { mode: "raw"; raw: string; options: { raw: { language: "json" } } };
-type RequestItem = {
-  name: string;
-  request: {
-    method: string;
-    header?: Header[];
-    auth?: { type: string };
-    body?: Body;
-    url: { raw: string; host: string[]; path: string[] };
-    description?: string;
+import express from "express";
+import fs from "node:fs";
+import path from "node:path";
+
+const authRoutes = require("../src/routes/authRoutes").default;
+const workspaceRoutes = require("../src/routes/workspaceRoutes").default;
+const boardRoutes = require("../src/routes/boardRoutes").default;
+
+// Sample request bodies keyed by "METHOD /full/path".
+const sampleBodies: Record<string, unknown> = {
+  "POST /api/auth/register": {
+    name: "John Doe",
+    email: "john@example.com",
+    password: "Passw0rd",
+    confirmPassword: "Passw0rd",
+  },
+  "POST /api/auth/login": {
+    email: "john@example.com",
+    password: "Passw0rd",
+  },
+  "POST /api/workspaces": {
+    title: "My Workspace",
+    description: "A sample workspace",
+  },
+  "POST /api/workspaces/:id/invite": {
+    email: "jane@example.com",
+    role: "Member",
+  },
+  "POST /api/boards": {
+    title: "My Board",
+    description: "Sprint planning board",
+    workspaceId: "{{workspaceId}}",
+    background: "#0079bf",
+  },
+  "PATCH /api/boards/:id": {
+    title: "Updated Board Title",
+    description: "Updated description",
+    background: "#0f766e",
+  },
+};
+
+// Routes that do not require a Bearer token.
+const publicRoutes = new Set([
+  "POST /api/auth/register",
+  "POST /api/auth/login",
+  "POST /api/auth/logout",
+  "POST /api/auth/refresh",
+]);
+
+const app = express();
+app.use("/api/auth", authRoutes);
+app.use("/api/workspaces", workspaceRoutes);
+app.use("/api/boards", boardRoutes);
+
+interface RouteInfo {
+  method: string;
+  path: string;
+}
+
+// Simpler and reliable: manually mount known routers and read their stacks.
+function gather(): RouteInfo[] {
+  const result: RouteInfo[] = [];
+  const normalize = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
+
+  const authStack = (authRoutes as any).stack || [];
+  for (const layer of authStack) {
+    if (layer.route) {
+      for (const m of Object.keys(layer.route.methods)) {
+        result.push({ method: m.toUpperCase(), path: normalize(`/api/auth${layer.route.path}`) });
+      }
+    }
+  }
+
+  const wsStack = (workspaceRoutes as any).stack || [];
+  for (const layer of wsStack) {
+    if (layer.route) {
+      for (const m of Object.keys(layer.route.methods)) {
+        result.push({ method: m.toUpperCase(), path: normalize(`/api/workspaces${layer.route.path}`) });
+      }
+    }
+  }
+
+  const boardStack = (boardRoutes as any).stack || [];
+  for (const layer of boardStack) {
+    if (layer.route) {
+      for (const m of Object.keys(layer.route.methods)) {
+        result.push({ method: m.toUpperCase(), path: normalize(`/api/boards${layer.route.path}`) });
+      }
+    }
+  }
+
+  return result;
+}
+
+const routes = gather();
+
+// Group by second path segment (module).
+const folders: Record<string, RouteInfo[]> = {};
+for (const r of routes) {
+  const parts = r.path.split("/").filter(Boolean);
+  let module = parts[1] ? parts[1].charAt(0).toUpperCase() + parts[1].slice(1) : "Root";
+  if (module === "Auth") module = "Authentication";
+  (folders[module] ||= []).push(r);
+}
+
+const tokenScript = [
+  "const res = pm.response.json();",
+  "const token = res?.data?.accessToken || res?.accessToken;",
+  "if (token) {",
+  '  pm.collectionVariables.set("accessToken", token);',
+  '  console.log("accessToken updated automatically");',
+  "}",
+];
+
+function toPostmanUrl(routePath: string): string {
+  let urlPath = routePath.replace(/^\/api/, "");
+  urlPath = urlPath.replace(/:workspaceId/g, "{{workspaceId}}");
+  if (routePath.startsWith("/api/boards")) {
+    urlPath = urlPath.replace(/:id/g, "{{boardId}}");
+  } else {
+    urlPath = urlPath.replace(/:id/g, "{{workspaceId}}");
+  }
+  return `{{baseUrl}}${urlPath}`;
+}
+
+function itemFor(r: RouteInfo) {
+  const key = `${r.method} ${r.path}`;
+  const isPublic = publicRoutes.has(key);
+  const hasBody = ["POST", "PUT", "PATCH"].includes(r.method) && sampleBodies[key];
+  const req: any = {
+    method: r.method,
+    url: toPostmanUrl(r.path),
   };
-  response: unknown[];
-  event?: unknown[];
-};
-
-const jsonBody = (value: Record<string, unknown>): Body => ({
-  mode: "raw",
-  raw: JSON.stringify(value, null, 2),
-  options: { raw: { language: "json" } },
-});
-
-const tokenTestScript = {
-  listen: "test",
-  script: {
-    type: "text/javascript",
-    exec: [
-      "const res = pm.response.json();",
-      "const token = res?.data?.accessToken || res?.accessToken;",
-      "if (token) { pm.collectionVariables.set('accessToken', token); }",
-    ],
-  },
-};
-
-const authItems: RequestItem[] = [
-  {
-    name: "Register",
-    request: {
-      method: "POST",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      auth: { type: "noauth" },
-      body: jsonBody({ name: "Test User", email: "test@example.com", password: "Password123", confirmPassword: "Password123" }),
-      url: { raw: "{{baseUrl}}/api/auth/register", host: ["{{baseUrl}}"], path: ["api", "auth", "register"] },
-    },
-    response: [],
-    event: [tokenTestScript],
-  },
-  {
-    name: "Login",
-    request: {
-      method: "POST",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      auth: { type: "noauth" },
-      body: jsonBody({ email: "test@example.com", password: "Password123" }),
-      url: { raw: "{{baseUrl}}/api/auth/login", host: ["{{baseUrl}}"], path: ["api", "auth", "login"] },
-    },
-    response: [],
-    event: [tokenTestScript],
-  },
-  {
-    name: "Logout",
-    request: { method: "POST", header: [], url: { raw: "{{baseUrl}}/api/auth/logout", host: ["{{baseUrl}}"], path: ["api", "auth", "logout"] } },
-    response: [],
-  },
-  {
-    name: "Get Me",
-    request: { method: "GET", header: [], url: { raw: "{{baseUrl}}/api/auth/me", host: ["{{baseUrl}}"], path: ["api", "auth", "me"] } },
-    response: [],
-  },
-];
-
-const workspaceItems: RequestItem[] = [
-  {
-    name: "Create Workspace",
-    request: {
-      method: "POST",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ title: "Product Team", description: "Main workspace" }),
-      url: { raw: "{{baseUrl}}/api/workspaces", host: ["{{baseUrl}}"], path: ["api", "workspaces"] },
-    },
-    response: [],
-  },
-  { name: "Get My Workspaces", request: { method: "GET", header: [], url: { raw: "{{baseUrl}}/api/workspaces", host: ["{{baseUrl}}"], path: ["api", "workspaces"] } }, response: [] },
-  {
-    name: "Invite Member",
-    request: {
-      method: "POST",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ email: "member@example.com", role: "Member" }),
-      url: { raw: "{{baseUrl}}/api/workspaces/{{workspaceId}}/invite", host: ["{{baseUrl}}"], path: ["api", "workspaces", "{{workspaceId}}", "invite"] },
-    },
-    response: [],
-  },
-];
-
-const boardItems: RequestItem[] = [
-  {
-    name: "Create Board",
-    request: {
-      method: "POST",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ title: "Sprint Board", description: "Current sprint", workspaceId: "{{workspaceId}}", background: "#0079bf" }),
-      url: { raw: "{{baseUrl}}/api/boards", host: ["{{baseUrl}}"], path: ["api", "boards"] },
-    },
-    response: [],
-  },
-  { name: "Get Boards By Workspace", request: { method: "GET", header: [], url: { raw: "{{baseUrl}}/api/boards/workspace/{{workspaceId}}", host: ["{{baseUrl}}"], path: ["api", "boards", "workspace", "{{workspaceId}}"] } }, response: [] },
-  { name: "Get Board By Id", request: { method: "GET", header: [], url: { raw: "{{baseUrl}}/api/boards/{{boardId}}", host: ["{{baseUrl}}"], path: ["api", "boards", "{{boardId}}"] } }, response: [] },
-  {
-    name: "Update Board",
-    request: {
-      method: "PATCH",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ title: "Updated Board Title", description: "Updated description", background: "#519839" }),
-      url: { raw: "{{baseUrl}}/api/boards/{{boardId}}", host: ["{{baseUrl}}"], path: ["api", "boards", "{{boardId}}"] },
-    },
-    response: [],
-  },
-  { name: "Delete Board", request: { method: "DELETE", header: [], url: { raw: "{{baseUrl}}/api/boards/{{boardId}}", host: ["{{baseUrl}}"], path: ["api", "boards", "{{boardId}}"] } }, response: [] },
-];
-
-const listItems: RequestItem[] = [
-  {
-    name: "Create List",
-    request: {
-      method: "POST",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ title: "To Do", boardId: "{{boardId}}" }),
-      url: { raw: "{{baseUrl}}/api/lists", host: ["{{baseUrl}}"], path: ["api", "lists"] },
-    },
-    response: [],
-  },
-  { name: "Get Lists By Board", request: { method: "GET", header: [], url: { raw: "{{baseUrl}}/api/lists/board/{{boardId}}", host: ["{{baseUrl}}"], path: ["api", "lists", "board", "{{boardId}}"] } }, response: [] },
-  {
-    name: "Reorder Lists",
-    request: {
-      method: "PATCH",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ boardId: "{{boardId}}", orderedListIds: ["{{listId}}"] }),
-      url: { raw: "{{baseUrl}}/api/lists/reorder", host: ["{{baseUrl}}"], path: ["api", "lists", "reorder"] },
-    },
-    response: [],
-  },
-  {
-    name: "Update List",
-    request: {
-      method: "PATCH",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ title: "In Progress" }),
-      url: { raw: "{{baseUrl}}/api/lists/{{listId}}", host: ["{{baseUrl}}"], path: ["api", "lists", "{{listId}}"] },
-    },
-    response: [],
-  },
-  { name: "Delete List", request: { method: "DELETE", header: [], url: { raw: "{{baseUrl}}/api/lists/{{listId}}", host: ["{{baseUrl}}"], path: ["api", "lists", "{{listId}}"] } }, response: [] },
-];
-
-const taskItems: RequestItem[] = [
-  {
-    name: "Create Task",
-    request: {
-      method: "POST",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({
-        title: "Design landing page",
-        description: "Create the hero and pricing sections",
-        listId: "{{listId}}",
-        priority: "High",
-        dueDate: "2026-12-15T09:00:00.000Z",
-        labels: ["design", "frontend"],
-        assignees: [],
-      }),
-      url: { raw: "{{baseUrl}}/api/tasks", host: ["{{baseUrl}}"], path: ["api", "tasks"] },
-    },
-    response: [],
-  },
-  { name: "Get Tasks By Board", request: { method: "GET", header: [], url: { raw: "{{baseUrl}}/api/tasks/board/{{boardId}}", host: ["{{baseUrl}}"], path: ["api", "tasks", "board", "{{boardId}}"] } }, response: [] },
-  { name: "Get Task By Id", request: { method: "GET", header: [], url: { raw: "{{baseUrl}}/api/tasks/{{taskId}}", host: ["{{baseUrl}}"], path: ["api", "tasks", "{{taskId}}"] } }, response: [] },
-  {
-    name: "Update Task",
-    request: {
-      method: "PATCH",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({
-        title: "Updated task title",
-        description: "Revised scope",
-        priority: "Urgent",
-        dueDate: null,
-        labels: ["backend"],
-        assignees: [],
-      }),
-      url: { raw: "{{baseUrl}}/api/tasks/{{taskId}}", host: ["{{baseUrl}}"], path: ["api", "tasks", "{{taskId}}"] },
-    },
-    response: [],
-  },
-  {
-    name: "Move Task",
-    request: {
-      method: "PATCH",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ targetListId: "{{listId}}", newPosition: 0 }),
-      url: { raw: "{{baseUrl}}/api/tasks/{{taskId}}/move", host: ["{{baseUrl}}"], path: ["api", "tasks", "{{taskId}}", "move"] },
-    },
-    response: [],
-  },
-  { name: "Delete Task", request: { method: "DELETE", header: [], url: { raw: "{{baseUrl}}/api/tasks/{{taskId}}", host: ["{{baseUrl}}"], path: ["api", "tasks", "{{taskId}}"] } }, response: [] },
-];
-
-const commentItems: RequestItem[] = [
-  {
-    name: "Create Comment",
-    request: {
-      method: "POST",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ content: "Looks good - shipping this today." }),
-      url: {
-        raw: "{{baseUrl}}/api/tasks/{{taskId}}/comments",
-        host: ["{{baseUrl}}"],
-        path: ["api", "tasks", "{{taskId}}", "comments"],
+  if (isPublic) req.auth = { type: "noauth" };
+  if (hasBody) {
+    req.header = [{ key: "Content-Type", value: "application/json" }];
+    req.body = { mode: "raw", raw: JSON.stringify(sampleBodies[key], null, 2) };
+  }
+  const entry: any = { name: `${r.method} ${r.path}`, request: req };
+  if (r.path.endsWith("/login") || r.path.endsWith("/register") || r.path.endsWith("/refresh")) {
+    entry.event = [
+      {
+        listen: "test",
+        script: { exec: tokenScript, type: "text/javascript" },
       },
-    },
-    response: [],
-  },
-  {
-    name: "Get Task Comments",
-    request: {
-      method: "GET",
-      header: [],
-      url: {
-        raw: "{{baseUrl}}/api/tasks/{{taskId}}/comments",
-        host: ["{{baseUrl}}"],
-        path: ["api", "tasks", "{{taskId}}", "comments"],
-      },
-    },
-    response: [],
-  },
-  {
-    name: "Update Comment",
-    request: {
-      method: "PATCH",
-      header: [{ key: "Content-Type", value: "application/json" }],
-      body: jsonBody({ content: "Updated comment text." }),
-      url: {
-        raw: "{{baseUrl}}/api/tasks/comments/{{commentId}}",
-        host: ["{{baseUrl}}"],
-        path: ["api", "tasks", "comments", "{{commentId}}"],
-      },
-    },
-    response: [],
-  },
-  {
-    name: "Delete Comment",
-    request: {
-      method: "DELETE",
-      header: [],
-      url: {
-        raw: "{{baseUrl}}/api/tasks/comments/{{commentId}}",
-        host: ["{{baseUrl}}"],
-        path: ["api", "tasks", "comments", "{{commentId}}"],
-      },
-    },
-    response: [],
-  },
-  {
-    name: "Get Task Activities",
-    request: {
-      method: "GET",
-      header: [],
-      url: {
-        raw: "{{baseUrl}}/api/tasks/{{taskId}}/activities",
-        host: ["{{baseUrl}}"],
-        path: ["api", "tasks", "{{taskId}}", "activities"],
-      },
-    },
-    response: [],
-  },
-];
+    ];
+  }
+  return entry;
+}
 
 const collection = {
   info: {
-    name: "TaskFlow Pro API",
+    name: "TaskFlow API",
     schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    description: "Generated collection for TaskFlow Pro. Run postman:sync after route/schema changes.",
   },
-  auth: { type: "bearer", bearer: [{ key: "token", value: "{{accessToken}}", type: "string" }] },
+  auth: {
+    type: "bearer",
+    bearer: [{ key: "token", value: "{{accessToken}}", type: "string" }],
+  },
   variable: [
-    { key: "baseUrl", value: "http://localhost:5000", type: "string" },
-    { key: "accessToken", value: "", type: "string" },
-    { key: "workspaceId", value: "", type: "string" },
-    { key: "boardId", value: "", type: "string" },
-    { key: "listId", value: "", type: "string" },
-    { key: "taskId", value: "", type: "string" },
-    { key: "commentId", value: "", type: "string" },
+    { key: "baseUrl", value: "http://localhost:5000/api" },
+    { key: "accessToken", value: "" },
+    { key: "workspaceId", value: "" },
+    { key: "boardId", value: "" },
   ],
-  item: [
-    { name: "Auth", item: authItems },
-    { name: "Workspaces", item: workspaceItems },
-    { name: "Boards", item: boardItems },
-    { name: "Lists", item: listItems },
-    { name: "Tasks", item: taskItems },
-    { name: "Comments", item: commentItems },
-  ],
+  item: Object.entries(folders).map(([name, rs]) => ({
+    name,
+    item: rs.map(itemFor),
+  })),
 };
 
-const outPath = path.resolve(__dirname, "../../postman/collection.json");
-fs.mkdirSync(path.dirname(outPath), { recursive: true });
-fs.writeFileSync(outPath, JSON.stringify(collection, null, 2) + "\n", "utf8");
-console.log(`Wrote ${outPath}`);
+const outDir = path.join(process.cwd(), "postman");
+fs.mkdirSync(outDir, { recursive: true });
+fs.writeFileSync(path.join(outDir, "collection.json"), JSON.stringify(collection, null, 2));
+console.log("Generated postman/collection.json");

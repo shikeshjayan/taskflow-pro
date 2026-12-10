@@ -1,11 +1,21 @@
 import { NextFunction, Response } from "express";
+import { AuthRequest } from "../middleware/authMiddleware";
 import {
   createWorkspaceService,
   getUserWorkspacesService,
   inviteMemberService,
 } from "../services/workspaceService";
-import { AuthRequest } from "../middleware/authMiddleware";
 import { AppError } from "../utills/AppError";
+
+interface CreateWorkspaceBody {
+  title: string;
+  description?: string;
+}
+
+interface InviteMemberBody {
+  email: string;
+  role?: "Admin" | "Member";
+}
 
 const getUserId = (req: AuthRequest): string => {
   const userId = req.user?._id;
@@ -22,10 +32,10 @@ export const createWorkspace = async (
   next: NextFunction
 ): Promise<void> => {
   try {
-    const { title, description } = req.body as { title: string; description?: string };
+    const { title, description } = req.body as CreateWorkspaceBody;
     const userId = getUserId(req);
-    const workspace = await createWorkspaceService({ title, description, userId });
 
+    const workspace = await createWorkspaceService({ title, description, userId });
     res.status(201).json({ success: true, data: workspace });
   } catch (error) {
     next(error);
@@ -40,7 +50,6 @@ export const getMyWorkspaces = async (
   try {
     const userId = getUserId(req);
     const workspaces = await getUserWorkspacesService(userId);
-
     res.status(200).json({ success: true, data: workspaces });
   } catch (error) {
     next(error);
@@ -55,10 +64,14 @@ export const inviteMember = async (
   try {
     const workspaceId = String(req.params.id);
     const adminId = getUserId(req);
-    const { email, role } = req.body as { email: string; role?: "Admin" | "Member" };
+    const { email, role } = req.body as InviteMemberBody;
 
-    const updatedWorkspace = await inviteMemberService(workspaceId, adminId, email, role);
-
+    const updatedWorkspace = await inviteMemberService(
+      workspaceId,
+      adminId,
+      email,
+      role
+    );
     res.status(200).json({
       success: true,
       message: "Member invited successfully",

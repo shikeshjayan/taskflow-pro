@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { registerUserService, loginUserService } from '../services/authService';
+import { registerUserService, loginUserService, refreshAccessTokenService, logoutUserService } from '../services/authService';
 import { AuthRequest } from "../middleware/authMiddleware";
 
 const sendRefreshTokenCookie = (res: Response, token: string) => {
@@ -11,63 +11,83 @@ const sendRefreshTokenCookie = (res: Response, token: string) => {
     });
 };
 
+const getStatus = (error: any): number => {
+    if (typeof error?.status === 'number') return error.status;
+    return 500;
+};
+
 export const registerUser = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { name, email, password, confirmPassword } = req.body;
-
-        if (!name || !email || !password) {
-            res.status(400).json({ message: 'Name, email, and password are required.' });
-            return;
-        }
-
-        if (password !== confirmPassword) {
-            res.status(400).json({ message: 'Password and confirm password do not match.' });
-            return;
-        }
+        const body = req.body || {};
+        const { name, email, password } = body;
 
         const { user, accessToken, refreshToken } = await registerUserService({ name, email, password });
 
-        res.cookie('refreshToken', refreshToken, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === 'production',
-            sameSite: 'strict',
-            maxAge: 7 * 24 * 60 * 60 * 1000,
-        });
+        sendRefreshTokenCookie(res, refreshToken);
 
-        res.status(201).json({ user, accessToken });
+        res.status(201).json({ success: true, data: { user, accessToken } });
     } catch (error: any) {
-        res.status(400).json({ message: error.message || 'Registration failed' });
+        const status = getStatus(error);
+        res.status(status >= 400 && status < 600 ? status : 500).json({ success: false, message: error?.message || 'Registration failed' });
     }
 };
 
 export const loginUser = async (req: Request, res: Response): Promise<void> => {
     try {
-        const { email, password } = req.body;
-
-        if (!email || !password) {
-            res.status(400).json({ message: 'Email and password are required.' });
-            return;
-        }
+        const body = req.body || {};
+        const { email, password } = body;
 
         const { user, accessToken, refreshToken } = await loginUserService({ email, password });
 
         sendRefreshTokenCookie(res, refreshToken);
 
-        res.status(200).json({ user, accessToken });
+        res.status(200).json({ success: true, data: { user, accessToken } });
     } catch (error: any) {
-        res.status(401).json({ message: error.message || 'Login failed' });
+        const status = getStatus(error);
+        res.status(status >= 400 && status < 600 ? status : 500).json({ success: false, message: error?.message || 'Login failed' });
     }
 };
 
-export const logoutUser = (req: Request, res: Response): void => {
-    res.clearCookie('refreshToken', {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === 'production',
-        sameSite: 'strict',
-    });
-    res.status(200).json({ message: 'Logged out successfully' });
-}
+export const logoutUser = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const refreshToken = req.cookies?.refreshToken;
+        await logoutUserService(refreshToken);
+
+        res.clearCookie('refreshToken', {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'strict',
+        });
+
+        res.status(200).json({ success: true, data: { message: 'Logged out successfully' } });
+    } catch (error: any) {
+        const status = getStatus(error);
+        res.status(status >= 400 && status < 600 ? status : 500).json({ success: false, message: error?.message || 'Logout failed' });
+    }
+};
 
 export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
-    res.status(200).json({ user: req.user });
+    res.status(200).json({ success: true, data: { user: req.user } });
+};
+
+export const refreshAccessToken = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const refreshToken = req.cookies?.refreshToken;
+
+        if (!refreshToken) {
+            res.status(401).json({ success: false, message: 'No refresh token provided' });
+            return;
+        }
+
+        const { accessToken, refreshToken: newRefreshToken } = await refreshAccessTokenService(refreshToken);
+
+        if (newRefreshToken) {
+            sendRefreshTokenCookie(res, newRefreshToken);
+        }
+
+        res.status(200).json({ success: true, data: { accessToken } });
+    } catch (error: any) {
+        const status = getStatus(error);
+        res.status(status >= 400 && status < 600 ? status : 500).json({ success: false, message: error?.message || 'Could not refresh access token' });
+    }
 };
