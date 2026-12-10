@@ -12,6 +12,9 @@ import {
 } from "../repositories/listRepository";
 import { AppError } from "../utills/AppError";
 import { IWorkspace } from "../models/Workspace";
+import { deleteTasksByListRepo, findTasksByListRepo } from "../repositories/taskRepository";
+import { deleteCommentsByTaskRepo } from "../repositories/commentRepository";
+import { deleteActivitiesByTaskRepo } from "../repositories/activityRepository";
 
 interface CreateListInput {
   title: string;
@@ -130,6 +133,12 @@ export const deleteListService = async (listId: string, userId: string) => {
 
   const boardId = String(list.board);
   await assertBoardAccess(boardId, userId);
+
+  const tasks = await findTasksByListRepo(listId);
+  const taskIds = tasks.map((task) => String(task._id));
+  await deleteCommentsByTaskRepo(taskIds);
+  await deleteActivitiesByTaskRepo(taskIds);
+  await deleteTasksByListRepo(listId);
 
   const deleted = await deleteListByIdRepo(listId);
   if (!deleted) {
