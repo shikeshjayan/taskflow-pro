@@ -23,9 +23,8 @@ import {
   validateObjectIdParam,
 } from "../validators/taskValidators";
 import {
-  commentBodySchema,
-  validate as validateComment,
-  validateObjectIdParam as validateCommentObjectIdParam,
+  createCommentSchema,
+  updateCommentSchema,
 } from "../validators/commentValidators";
 
 const router = express.Router();
@@ -35,6 +34,25 @@ router.use(protect);
 
 router.post("/", validate(createTaskSchema), createTask);
 router.get("/board/:boardId", validateObjectIdParam("boardId"), getTasksByBoard);
+
+// Comments & activity live under /api/tasks. Declared before the generic
+// /:id routes so literal segments always win.
+router.post(
+  "/:taskId/comments",
+  validateObjectIdParam("taskId"),
+  validate(createCommentSchema),
+  addComment
+);
+router.get("/:taskId/comments", validateObjectIdParam("taskId"), getTaskComments);
+router.get("/:taskId/activities", validateObjectIdParam("taskId"), getTaskActivities);
+router.patch(
+  "/comments/:commentId",
+  validateObjectIdParam("commentId"),
+  validate(updateCommentSchema),
+  updateComment
+);
+router.delete("/comments/:commentId", validateObjectIdParam("commentId"), deleteComment);
+
 router.patch("/:id/move", validateObjectIdParam("id"), validate(moveTaskSchema), moveTask);
 router.get("/:id", validateObjectIdParam("id"), getTaskById);
 router.patch("/:id", validateObjectIdParam("id"), validate(updateTaskSchema), updateTask);

@@ -39,7 +39,7 @@ const commentSchema = new Schema<IComment>(
   }
 );
 
-commentSchema.index({ task: 1, createdAt: 1 });
+commentSchema.index({ task: 1, createdAt: -1 });
 
 const Comment = mongoose.model<IComment>("Comment", commentSchema);
 export default Comment;

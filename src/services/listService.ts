@@ -15,7 +15,9 @@ import { deleteCommentsByTaskRepo } from "../repositories/commentRepository";
 import { deleteActivitiesByTaskRepo } from "../repositories/activityRepository";
 import { AppError } from "../utills/AppError";
 import { IWorkspace } from "../models/Workspace";
-import { emitBoardEvent } from "../config/socket";
+import { deleteTasksByListRepo, findTasksByListRepo } from "../repositories/taskRepository";
+import { deleteCommentsByTaskRepo } from "../repositories/commentRepository";
+import { deleteActivitiesByTaskRepo } from "../repositories/activityRepository";
 
 interface CreateListInput {
   title: string;
@@ -68,13 +70,22 @@ export const createListService = async ({ title, boardId, userId }: CreateListIn
     createdBy: new mongoose.Types.ObjectId(userId),
   });
 
-  emitBoardEvent(boardId, "list:created", { list });
+  await invalidateBoardCache(boardId);
   return list;
 };
 
 export const getListsByBoardService = async (boardId: string, userId: string) => {
   await assertBoardAccess(boardId, userId);
-  return await findListsByBoardRepo(boardId);
+
+  const cacheKey = boardListsCacheKey(boardId);
+  const cachedLists = await getCache<Awaited<ReturnType<typeof findListsByBoardRepo>>>(cacheKey);
+  if (cachedLists) {
+    return cachedLists;
+  }
+
+  const lists = await findListsByBoardRepo(boardId);
+  await setCache(cacheKey, lists);
+  return lists;
 };
 
 export const updateListService = async (
@@ -94,7 +105,7 @@ export const updateListService = async (
     throw new AppError("List not found", 404);
   }
 
-  emitBoardEvent(String(updatedList.board), "list:updated", { list: updatedList });
+  await invalidateBoardCache(String(updatedList.board));
   return updatedList;
 };
 
@@ -128,7 +139,7 @@ export const reorderListsService = async (
   );
 
   const lists = await findListsByBoardRepo(boardId);
-  emitBoardEvent(boardId, "list:reordered", { boardId, lists });
+  await invalidateBoardCache(boardId);
   return lists;
 };
 
@@ -157,6 +168,6 @@ export const deleteListService = async (listId: string, userId: string) => {
     remainingLists.map((remainingList, index) => ({ listId: String(remainingList._id), position: index }))
   );
 
-  emitBoardEvent(boardId, "list:deleted", { boardId, listId });
+  await invalidateBoardCache(boardId);
   return deleted;
 };

@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
 import { IComment } from "../models/Comment";
+import { IWorkspace } from "../models/Workspace";
+import { findBoardByIdRepo } from "../repositories/boardRepository";
+import { findWorkspaceByIdRepo } from "../repositories/workspaceRepository";
 import { findTaskByIdRepo } from "../repositories/taskRepository";
 import {
   createCommentRepo,
@@ -10,9 +13,43 @@ import {
   updateCommentByIdRepo,
 } from "../repositories/commentRepository";
 import { logActivityService } from "./activityService";
-import { assertBoardAccess, isWorkspaceAdmin } from "./accessService";
 import { AppError } from "../utills/AppError";
-import { emitBoardEvent } from "../config/socket";
+
+const getMemberId = (user: unknown): string => {
+  if (!user) return "";
+  if (typeof user === "object" && user !== null && "_id" in (user as Record<string, unknown>)) {
+    return String((user as { _id: unknown })._id);
+  }
+  return String(user);
+};
+
+const isMemberOfWorkspace = (workspace: IWorkspace, userId: string): boolean => {
+  return workspace.members.some((member) => getMemberId(member.user as unknown) === userId);
+};
+
+const isWorkspaceAdmin = (workspace: IWorkspace, userId: string): boolean => {
+  return workspace.members.some((member) => {
+    return getMemberId(member.user as unknown) === userId && member.role === "Admin";
+  });
+};
+
+const assertBoardAccess = async (boardId: string, userId: string) => {
+  const board = await findBoardByIdRepo(boardId);
+  if (!board) {
+    throw new AppError("Board not found", 404);
+  }
+
+  const workspace = await findWorkspaceByIdRepo(String(board.workspace));
+  if (!workspace) {
+    throw new AppError("Workspace not found", 404);
+  }
+
+  if (!isMemberOfWorkspace(workspace, userId)) {
+    throw new AppError("You are not a member of this workspace", 403);
+  }
+
+  return { board, workspace };
+};
 
 const assertTaskAccess = async (taskId: string, userId: string) => {
   const task = await findTaskByIdRepo(taskId);
@@ -56,11 +93,6 @@ export const addCommentService = async (
     throw new AppError("Comment not found", 404);
   }
 
-  emitBoardEvent(String(task.board), "comment:added", {
-    taskId: String(task._id),
-    comment: populatedComment,
-  });
-
   return populatedComment;
 };
 
@@ -93,11 +125,6 @@ export const updateCommentService = async (
     throw new AppError("Comment not found", 404);
   }
 
-  emitBoardEvent(String(updatedComment.board), "comment:updated", {
-    taskId: String(updatedComment.task),
-    comment: updatedComment,
-  });
-
   return updatedComment;
 };
 
@@ -121,9 +148,4 @@ export const deleteCommentService = async (
   if (!deletedComment) {
     throw new AppError("Comment not found", 404);
   }
-
-  emitBoardEvent(String(comment.board), "comment:deleted", {
-    taskId: String(comment.task),
-    commentId,
-  });
 };

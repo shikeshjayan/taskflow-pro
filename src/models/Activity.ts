@@ -1,20 +1,12 @@
 import mongoose, { Document, Schema, Types } from "mongoose";
 
-export type ActivityAction =
-  | "TASK_CREATED"
-  | "TASK_UPDATED"
-  | "TASK_MOVED"
-  | "TASK_REORDERED"
-  | "COMMENT_ADDED";
-
 export interface IActivity extends Document {
   task: Types.ObjectId;
   board: Types.ObjectId;
   actor: Types.ObjectId;
-  action: ActivityAction;
+  action: string;
   details: string;
   createdAt: Date;
-  updatedAt: Date;
 }
 
 const activitySchema = new Schema<IActivity>(
@@ -48,7 +40,7 @@ const activitySchema = new Schema<IActivity>(
     },
   },
   {
-    timestamps: true,
+    timestamps: { createdAt: true, updatedAt: false },
   }
 );
 

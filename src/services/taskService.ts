@@ -20,7 +20,6 @@ import {
 import { AppError } from "../utills/AppError";
 import { IWorkspace } from "../models/Workspace";
 import { TaskPriority, ITask } from "../models/Task";
-import { emitBoardEvent } from "../config/socket";
 
 interface CreateTaskInput {
   title: string;
@@ -178,13 +177,21 @@ export const createTaskService = async (
     throw error;
   });
 
-  emitBoardEvent(boardId, "task:created", { task: populatedTask });
   return populatedTask;
 };
 
 export const getTasksByBoardService = async (boardId: string, userId: string) => {
   await assertBoardAccess(boardId, userId);
-  return await findTasksByBoardRepo(boardId);
+
+  const cacheKey = boardTasksCacheKey(boardId);
+  const cachedTasks = await getCache<Awaited<ReturnType<typeof findTasksByBoardRepo>>>(cacheKey);
+  if (cachedTasks) {
+    return cachedTasks;
+  }
+
+  const tasks = await findTasksByBoardRepo(boardId);
+  await setCache(cacheKey, tasks);
+  return tasks;
 };
 
 export const getTaskByIdService = async (taskId: string, userId: string) => {
@@ -246,7 +253,6 @@ export const updateTaskService = async (
     });
   }
 
-  emitBoardEvent(String(updatedTask.board), "task:updated", { task: updatedTask });
   return updatedTask;
 };
 
@@ -322,19 +328,7 @@ export const moveTaskService = async (
     });
   }
 
-  const movedTask = await findTaskByIdRepo(taskId);
-  if (!movedTask) {
-    throw new AppError("Task not found", 404);
-  }
-
-  emitBoardEvent(String(movedTask.board), "task:moved", {
-    task: movedTask,
-    sourceListId,
-    targetListId,
-    newPosition: clampedPosition,
-  });
-
-  return movedTask;
+  return await findTaskByIdRepo(taskId);
 };
 
 export const deleteTaskService = async (taskId: string, userId: string) => {
@@ -363,6 +357,6 @@ export const deleteTaskService = async (taskId: string, userId: string) => {
     }))
   );
 
-  emitBoardEvent(boardId, "task:deleted", { boardId, listId, taskId });
+  await invalidateBoardCache(boardId);
   return deletedTask;
 };

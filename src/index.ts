@@ -4,16 +4,20 @@ import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import connectDB from "./config/db";
-import { initSocket } from "./config/socket";
+import { initRedis } from "./config/redis";
 import authRoutes from "./routes/authRoutes";
 import workspaceRoutes from "./routes/workspaceRoutes";
 import boardRoutes from "./routes/boardRoutes";
+import listRoutes from "./routes/listRoutes";
+import taskRoutes from "./routes/taskRoutes";
+import { apiRateLimiter } from "./middleware/rateLimitMiddleware";
 
 if (!process.env.JWT_SECRET || !process.env.JWT_REFRESH_SECRET) {
     throw new Error('JWT_SECRET and JWT_REFRESH_SECRET must be defined');
 }
 
 connectDB();
+void initRedis();
 
 const app = express();
 const httpServer = http.createServer(app);
@@ -24,11 +28,12 @@ app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', creden
 app.use(express.json());
 app.use(cookieParser());
 
-initSocket(httpServer);
-
+app.use("/api", apiRateLimiter);
 app.use("/api/auth", authRoutes);
 app.use("/api/workspaces", workspaceRoutes);
 app.use("/api/boards", boardRoutes);
+app.use("/api/lists", listRoutes);
+app.use("/api/tasks", taskRoutes);
 app.get("/", (req: Request, res: Response) => {
   res.send("TaskFlow API is running with TypeScript!");
 });
