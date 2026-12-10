@@ -7,7 +7,10 @@ import {
   updateBoardByIdRepo,
   UpdateBoardRepoInput,
 } from "../repositories/boardRepository";
+import { deleteListsByBoardRepo } from "../repositories/listRepository";
+import { deleteTasksByBoardRepo } from "../repositories/taskRepository";
 import { findWorkspaceByIdRepo } from "../repositories/workspaceRepository";
+import { invalidateBoardCache } from "../config/redis";
 import { AppError } from "../utills/AppError";
 import { IWorkspace, IWorkspaceMember } from "../models/Workspace";
 import { IBoard } from "../models/Board";
@@ -144,8 +147,14 @@ export const deleteBoardService = async (
     throw new AppError("Only the board creator or a workspace Admin can delete this board", 403);
   }
 
+  // Cascade: remove tasks and lists belonging to the board before deleting it.
+  await deleteTasksByBoardRepo(boardId);
+  await deleteListsByBoardRepo(boardId);
+
   const deleted = await deleteBoardByIdRepo(boardId);
   if (!deleted) {
     throw new AppError("Board not found", 404);
   }
+
+  await invalidateBoardCache(boardId);
 };

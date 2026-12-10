@@ -29,6 +29,14 @@
     {
       "key": "boardId",
       "value": ""
+    },
+    {
+      "key": "listId",
+      "value": ""
+    },
+    {
+      "key": "taskId",
+      "value": ""
     }
   ],
   "item": [
@@ -254,6 +262,153 @@
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/boards/{{boardId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Lists",
+      "item": [
+        {
+          "name": "POST /api/lists",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/lists",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"To Do\",\n  \"boardId\": \"{{boardId}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/lists/board/:boardId",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/lists/board/{{boardId}}"
+          }
+        },
+        {
+          "name": "PATCH /api/lists/reorder",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/lists/reorder",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"boardId\": \"{{boardId}}\",\n  \"orderedListIds\": [\n    \"{{listId}}\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /api/lists/:id",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/lists/{{listId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"In Progress\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/lists/:id",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/lists/{{listId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "item": [
+        {
+          "name": "POST /api/tasks",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tasks",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Design homepage\",\n  \"description\": \"Create hero + CTA layout\",\n  \"listId\": \"{{listId}}\",\n  \"priority\": \"High\",\n  \"dueDate\": \"2026-12-31T10:00:00.000Z\",\n  \"labels\": [\n    \"design\",\n    \"ui\"\n  ],\n  \"assignees\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/tasks/board/:boardId",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tasks/board/{{boardId}}"
+          }
+        },
+        {
+          "name": "PATCH /api/tasks/:id/move",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/tasks/{{taskId}}/move",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"targetListId\": \"{{listId}}\",\n  \"newPosition\": 0\n}"
+            }
+          }
+        },
+        {
+          "name": "GET /api/tasks/:id",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tasks/{{taskId}}"
+          }
+        },
+        {
+          "name": "PATCH /api/tasks/:id",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/tasks/{{taskId}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Design homepage (updated)\",\n  \"description\": \"Refine hero section\",\n  \"priority\": \"Urgent\",\n  \"dueDate\": null,\n  \"labels\": [\n    \"design\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/tasks/:id",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/tasks/{{taskId}}"
           }
         }
       ]

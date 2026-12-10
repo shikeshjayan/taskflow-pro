@@ -10,6 +10,7 @@ import {
   findListsByBoardRepo,
   updateListByIdRepo,
 } from "../repositories/listRepository";
+import { deleteTasksByListRepo } from "../repositories/taskRepository";
 import { AppError } from "../utills/AppError";
 import { IWorkspace } from "../models/Workspace";
 import { boardListsCacheKey, getCache, invalidateBoardCache, setCache } from "../config/redis";
@@ -146,6 +147,9 @@ export const deleteListService = async (listId: string, userId: string) => {
 
   const boardId = String(list.board);
   await assertBoardAccess(boardId, userId);
+
+  // Cascade: remove tasks that belonged to the deleted list.
+  await deleteTasksByListRepo(listId);
 
   const deleted = await deleteListByIdRepo(listId);
   if (!deleted) {

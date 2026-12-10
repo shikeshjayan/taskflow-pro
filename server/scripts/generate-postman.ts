@@ -1,13 +1,14 @@
 import dotenv from "dotenv";
 dotenv.config();
 
-import express from "express";
 import fs from "node:fs";
 import path from "node:path";
 
 const authRoutes = require("../src/routes/authRoutes").default;
 const workspaceRoutes = require("../src/routes/workspaceRoutes").default;
 const boardRoutes = require("../src/routes/boardRoutes").default;
+const listRoutes = require("../src/routes/listRoutes").default;
+const taskRoutes = require("../src/routes/taskRoutes").default;
 
 // Sample request bodies keyed by "METHOD /full/path".
 const sampleBodies: Record<string, unknown> = {
@@ -40,6 +41,37 @@ const sampleBodies: Record<string, unknown> = {
     description: "Updated description",
     background: "#0f766e",
   },
+  "POST /api/lists": {
+    title: "To Do",
+    boardId: "{{boardId}}",
+  },
+  "PATCH /api/lists/reorder": {
+    boardId: "{{boardId}}",
+    orderedListIds: ["{{listId}}"],
+  },
+  "PATCH /api/lists/:id": {
+    title: "In Progress",
+  },
+  "POST /api/tasks": {
+    title: "Design homepage",
+    description: "Create hero + CTA layout",
+    listId: "{{listId}}",
+    priority: "High",
+    dueDate: "2026-12-31T10:00:00.000Z",
+    labels: ["design", "ui"],
+    assignees: [],
+  },
+  "PATCH /api/tasks/:id": {
+    title: "Design homepage (updated)",
+    description: "Refine hero section",
+    priority: "Urgent",
+    dueDate: null,
+    labels: ["design"],
+  },
+  "PATCH /api/tasks/:id/move": {
+    targetListId: "{{listId}}",
+    newPosition: 0,
+  },
 };
 
 // Routes that do not require a Bearer token.
@@ -50,44 +82,30 @@ const publicRoutes = new Set([
   "POST /api/auth/refresh",
 ]);
 
-const app = express();
-app.use("/api/auth", authRoutes);
-app.use("/api/workspaces", workspaceRoutes);
-app.use("/api/boards", boardRoutes);
-
 interface RouteInfo {
   method: string;
   path: string;
 }
 
-// Simpler and reliable: manually mount known routers and read their stacks.
 function gather(): RouteInfo[] {
   const result: RouteInfo[] = [];
   const normalize = (p: string) => (p.length > 1 && p.endsWith("/") ? p.slice(0, -1) : p);
 
-  const authStack = (authRoutes as any).stack || [];
-  for (const layer of authStack) {
-    if (layer.route) {
-      for (const m of Object.keys(layer.route.methods)) {
-        result.push({ method: m.toUpperCase(), path: normalize(`/api/auth${layer.route.path}`) });
-      }
-    }
-  }
+  const mounts: Array<{ base: string; router: any }> = [
+    { base: "/api/auth", router: authRoutes },
+    { base: "/api/workspaces", router: workspaceRoutes },
+    { base: "/api/boards", router: boardRoutes },
+    { base: "/api/lists", router: listRoutes },
+    { base: "/api/tasks", router: taskRoutes },
+  ];
 
-  const wsStack = (workspaceRoutes as any).stack || [];
-  for (const layer of wsStack) {
-    if (layer.route) {
-      for (const m of Object.keys(layer.route.methods)) {
-        result.push({ method: m.toUpperCase(), path: normalize(`/api/workspaces${layer.route.path}`) });
-      }
-    }
-  }
-
-  const boardStack = (boardRoutes as any).stack || [];
-  for (const layer of boardStack) {
-    if (layer.route) {
-      for (const m of Object.keys(layer.route.methods)) {
-        result.push({ method: m.toUpperCase(), path: normalize(`/api/boards${layer.route.path}`) });
+  for (const { base, router } of mounts) {
+    const stack = (router as any).stack || [];
+    for (const layer of stack) {
+      if (layer.route) {
+        for (const m of Object.keys(layer.route.methods)) {
+          result.push({ method: m.toUpperCase(), path: normalize(`${base}${layer.route.path}`) });
+        }
       }
     }
   }
@@ -117,11 +135,23 @@ const tokenScript = [
 
 function toPostmanUrl(routePath: string): string {
   let urlPath = routePath.replace(/^\/api/, "");
+  // Replace known param names with collection variables.
   urlPath = urlPath.replace(/:workspaceId/g, "{{workspaceId}}");
+  urlPath = urlPath.replace(/:boardId/g, "{{boardId}}");
+  urlPath = urlPath.replace(/:listId/g, "{{listId}}");
+  urlPath = urlPath.replace(/:taskId/g, "{{taskId}}");
+
+  // Map generic :id based on the route module.
   if (routePath.startsWith("/api/boards")) {
     urlPath = urlPath.replace(/:id/g, "{{boardId}}");
-  } else {
+  } else if (routePath.startsWith("/api/lists")) {
+    urlPath = urlPath.replace(/:id/g, "{{listId}}");
+  } else if (routePath.startsWith("/api/tasks")) {
+    urlPath = urlPath.replace(/:id/g, "{{taskId}}");
+  } else if (routePath.startsWith("/api/workspaces")) {
     urlPath = urlPath.replace(/:id/g, "{{workspaceId}}");
+  } else {
+    urlPath = urlPath.replace(/:id/g, "{{id}}");
   }
   return `{{baseUrl}}${urlPath}`;
 }
@@ -165,6 +195,8 @@ const collection = {
     { key: "accessToken", value: "" },
     { key: "workspaceId", value: "" },
     { key: "boardId", value: "" },
+    { key: "listId", value: "" },
+    { key: "taskId", value: "" },
   ],
   item: Object.entries(folders).map(([name, rs]) => ({
     name,

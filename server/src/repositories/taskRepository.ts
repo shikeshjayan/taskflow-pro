@@ -52,6 +52,14 @@ export const deleteTaskByIdRepo = async (taskId: string) => {
   return await Task.findByIdAndDelete(taskId);
 };
 
+export const deleteTasksByListRepo = async (listId: string) => {
+  return await Task.deleteMany({ list: listId });
+};
+
+export const deleteTasksByBoardRepo = async (boardId: string) => {
+  return await Task.deleteMany({ board: boardId });
+};
+
 export const bulkUpdateTaskPositionsRepo = async (updates: TaskPositionUpdate[]) => {
   if (updates.length === 0) return;
 
