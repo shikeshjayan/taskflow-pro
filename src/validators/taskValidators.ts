@@ -58,6 +58,8 @@ export const validate =
 
 const paramLabels: Record<string, string> = {
   id: "task id",
+  taskId: "task id",
+  commentId: "comment id",
   listId: "list id",
   boardId: "board id",
 };

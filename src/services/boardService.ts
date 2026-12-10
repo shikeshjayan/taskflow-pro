@@ -144,6 +144,11 @@ export const deleteBoardService = async (
     throw new AppError("Only the board creator or a workspace Admin can delete this board", 403);
   }
 
+  await deleteCommentsByBoardRepo(boardId);
+  await deleteActivitiesByBoardRepo(boardId);
+  await deleteTasksByBoardRepo(boardId);
+  await deleteListsByBoardRepo(boardId);
+
   const deleted = await deleteBoardByIdRepo(boardId);
   if (!deleted) {
     throw new AppError("Board not found", 404);
