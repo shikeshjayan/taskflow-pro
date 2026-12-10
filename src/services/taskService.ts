@@ -182,7 +182,16 @@ export const createTaskService = async (
 
 export const getTasksByBoardService = async (boardId: string, userId: string) => {
   await assertBoardAccess(boardId, userId);
-  return await findTasksByBoardRepo(boardId);
+
+  const cacheKey = boardTasksCacheKey(boardId);
+  const cachedTasks = await getCache<Awaited<ReturnType<typeof findTasksByBoardRepo>>>(cacheKey);
+  if (cachedTasks) {
+    return cachedTasks;
+  }
+
+  const tasks = await findTasksByBoardRepo(boardId);
+  await setCache(cacheKey, tasks);
+  return tasks;
 };
 
 export const getTaskByIdService = async (taskId: string, userId: string) => {
@@ -330,8 +339,9 @@ export const deleteTaskService = async (taskId: string, userId: string) => {
     throw new AppError("Task not found", 404);
   }
 
+  const boardId = String(task.board);
   const listId = String(task.list);
-  await assertBoardAccess(String(task.board), userId);
+  await assertBoardAccess(boardId, userId);
 
   await deleteCommentsByTaskRepo(taskId);
   await deleteActivitiesByTaskRepo(taskId);
@@ -349,5 +359,6 @@ export const deleteTaskService = async (taskId: string, userId: string) => {
     }))
   );
 
+  await invalidateBoardCache(boardId);
   return deletedTask;
 };

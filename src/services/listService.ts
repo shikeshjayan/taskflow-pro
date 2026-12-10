@@ -60,17 +60,29 @@ export const createListService = async ({ title, boardId, userId }: CreateListIn
   await assertBoardAccess(boardId, userId);
 
   const position = await countListsByBoardRepo(boardId);
-  return await createListRepo({
+  const list = await createListRepo({
     title,
     board: new mongoose.Types.ObjectId(boardId),
     position,
     createdBy: new mongoose.Types.ObjectId(userId),
   });
+
+  await invalidateBoardCache(boardId);
+  return list;
 };
 
 export const getListsByBoardService = async (boardId: string, userId: string) => {
   await assertBoardAccess(boardId, userId);
-  return await findListsByBoardRepo(boardId);
+
+  const cacheKey = boardListsCacheKey(boardId);
+  const cachedLists = await getCache<Awaited<ReturnType<typeof findListsByBoardRepo>>>(cacheKey);
+  if (cachedLists) {
+    return cachedLists;
+  }
+
+  const lists = await findListsByBoardRepo(boardId);
+  await setCache(cacheKey, lists);
+  return lists;
 };
 
 export const updateListService = async (
@@ -90,6 +102,7 @@ export const updateListService = async (
     throw new AppError("List not found", 404);
   }
 
+  await invalidateBoardCache(String(updatedList.board));
   return updatedList;
 };
 
@@ -122,7 +135,9 @@ export const reorderListsService = async (
     orderedListIds.map((listId, index) => ({ listId, position: index }))
   );
 
-  return await findListsByBoardRepo(boardId);
+  const lists = await findListsByBoardRepo(boardId);
+  await invalidateBoardCache(boardId);
+  return lists;
 };
 
 export const deleteListService = async (listId: string, userId: string) => {
@@ -150,5 +165,6 @@ export const deleteListService = async (listId: string, userId: string) => {
     remainingLists.map((remainingList, index) => ({ listId: String(remainingList._id), position: index }))
   );
 
+  await invalidateBoardCache(boardId);
   return deleted;
 };
