@@ -16,13 +16,8 @@ import {
 } from "../repositories/taskRepository";
 import { AppError } from "../utills/AppError";
 import { IWorkspace } from "../models/Workspace";
-<<<<<<< Updated upstream
 import { TaskPriority } from "../models/Task";
-=======
-import { TaskPriority, ITask } from "../models/Task";
-import { emitBoardEvent } from "../config/socket";
 import { boardTasksCacheKey, getCache, invalidateBoardCache, setCache } from "../config/redis";
->>>>>>> Stashed changes
 
 interface CreateTaskInput {
   title: string;
@@ -128,24 +123,7 @@ export const createTaskService = async (
     throw new AppError("Task not found", 404);
   }
 
-<<<<<<< Updated upstream
-=======
-  await logActivityService({
-    taskId: String(populatedTask._id),
-    boardId,
-    actorId: userId,
-    action: "TASK_CREATED",
-    details: "created this task",
-  }).catch(async (error: unknown) => {
-    // Keep the task and its required activity log consistent: if the log write
-    // fails, drop the just-created task so a retry cannot duplicate it.
-    await deleteTaskByIdRepo(String(populatedTask._id));
-    throw error;
-  });
-
   await invalidateBoardCache(boardId);
-  emitBoardEvent(boardId, "task:created", { task: populatedTask });
->>>>>>> Stashed changes
   return populatedTask;
 };
 
@@ -203,21 +181,7 @@ export const updateTaskService = async (
     throw new AppError("Task not found", 404);
   }
 
-<<<<<<< Updated upstream
-=======
-  if (changedFields.length > 0) {
-    await logActivityService({
-      taskId,
-      boardId: String(task.board),
-      actorId: userId,
-      action: "TASK_UPDATED",
-      details: `updated ${changedFields.join(", ")}`,
-    });
-  }
-
   await invalidateBoardCache(String(updatedTask.board));
-  emitBoardEvent(String(updatedTask.board), "task:updated", { task: updatedTask });
->>>>>>> Stashed changes
   return updatedTask;
 };
 
@@ -276,42 +240,13 @@ export const moveTaskService = async (
 
   await bulkUpdateTaskPositionsRepo(positionUpdates);
 
-<<<<<<< Updated upstream
-  return await findTaskByIdRepo(taskId);
-=======
-  if (!isSameList) {
-    await logActivityService({
-      taskId,
-      boardId: String(task.board),
-      actorId: userId,
-      action: "TASK_MOVED",
-      details: `moved task from "${sourceList?.title ?? "Unknown"}" to "${targetList.title}"`,
-    });
-  } else if (task.position !== clampedPosition) {
-    await logActivityService({
-      taskId,
-      boardId: String(task.board),
-      actorId: userId,
-      action: "TASK_REORDERED",
-      details: "reordered this task",
-    });
-  }
-
   const movedTask = await findTaskByIdRepo(taskId);
   if (!movedTask) {
     throw new AppError("Task not found", 404);
   }
 
   await invalidateBoardCache(String(movedTask.board));
-  emitBoardEvent(String(movedTask.board), "task:moved", {
-    task: movedTask,
-    sourceListId,
-    targetListId,
-    newPosition: clampedPosition,
-  });
-
   return movedTask;
->>>>>>> Stashed changes
 };
 
 export const deleteTaskService = async (taskId: string, userId: string) => {
@@ -320,8 +255,9 @@ export const deleteTaskService = async (taskId: string, userId: string) => {
     throw new AppError("Task not found", 404);
   }
 
+  const boardId = String(task.board);
   const listId = String(task.list);
-  await assertBoardAccess(String(task.board), userId);
+  await assertBoardAccess(boardId, userId);
 
   const deletedTask = await deleteTaskByIdRepo(taskId);
   if (!deletedTask) {
@@ -336,10 +272,6 @@ export const deleteTaskService = async (taskId: string, userId: string) => {
     }))
   );
 
-<<<<<<< Updated upstream
-=======
   await invalidateBoardCache(boardId);
-  emitBoardEvent(boardId, "task:deleted", { boardId, listId, taskId });
->>>>>>> Stashed changes
   return deletedTask;
 };

@@ -3,11 +3,7 @@ import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import connectDB from "./config/db";
-<<<<<<< Updated upstream
-=======
-import { initSocket } from "./config/socket";
 import { initRedis } from "./config/redis";
->>>>>>> Stashed changes
 import authRoutes from "./routes/authRoutes";
 import workspaceRoutes from "./routes/workspaceRoutes";
 import boardRoutes from "./routes/boardRoutes";
@@ -30,12 +26,7 @@ app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', creden
 app.use(express.json());
 app.use(cookieParser());
 
-<<<<<<< Updated upstream
-=======
-initSocket(httpServer);
-
 app.use("/api", apiRateLimiter);
->>>>>>> Stashed changes
 app.use("/api/auth", authRoutes);
 app.use("/api/workspaces", workspaceRoutes);
 app.use("/api/boards", boardRoutes);
