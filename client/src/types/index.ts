@@ -20,7 +20,9 @@ export type Workspace = {
   _id: string;
   title: string;
   description?: string;
-  owner: string;
+  // `POST /workspaces` returns a raw ObjectId; `GET /workspaces` populates
+  // the owner with `{ _id, name, email }`.
+  owner: string | User;
   members: WorkspaceMember[];
   createdAt: string;
   updatedAt: string;

@@ -1,8 +1,8 @@
-import { useNavigate } from 'react-router-dom';
 import { Users } from 'lucide-react';
 import { useBoardStore } from '@/store/boardStore';
 import { useAuthStore } from '@/store/authStore';
 import type { Workspace, WorkspaceMember } from '@/types/index';
+import { getUserRoleInWorkspace } from '@/utils/workspaceHelpers';
 import { Avatar } from '@/components/ui/Avatar';
 import { Badge } from '@/components/ui/Badge';
 
@@ -12,19 +12,17 @@ interface WorkspaceCardProps {
 }
 
 export const WorkspaceCard = ({ workspace, onClick }: WorkspaceCardProps) => {
-  const navigate = useNavigate();
   const { user } = useAuthStore();
-  const { setCurrentWorkspace, fetchBoards } = useBoardStore();
+  const { currentWorkspace, setCurrentWorkspace } = useBoardStore();
 
-  const isAdmin = workspace.owner === user?._id;
+  const role = getUserRoleInWorkspace(workspace, user?._id);
+  const isActive = currentWorkspace?._id === workspace._id;
   const memberCount = workspace.members.length;
   const recentMembers = workspace.members.slice(0, 3);
 
   const handleClick = () => {
     onClick?.();
     setCurrentWorkspace(workspace);
-    fetchBoards(workspace._id);
-    navigate('/dashboard');
   };
 
   const getMemberName = (member: WorkspaceMember): string => {
@@ -43,15 +41,24 @@ export const WorkspaceCard = ({ workspace, onClick }: WorkspaceCardProps) => {
 
   return (
     <div
-      className="card cursor-pointer group hover:shadow-md transition-shadow"
+      className={`card cursor-pointer group hover:shadow-md transition-shadow ${
+        isActive ? 'ring-2 ring-indigo-500' : ''
+      }`}
       onClick={handleClick}
+      role="button"
+      tabIndex={0}
+      aria-pressed={isActive}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleClick();
+        }
+      }}
     >
       <div className="p-5">
         <div className="flex items-center justify-between mb-3">
           <h3 className="font-semibold text-slate-900">{workspace.title}</h3>
-          <Badge variant={isAdmin ? 'Admin' : 'Member'}>
-            {isAdmin ? 'Admin' : 'Member'}
-          </Badge>
+          <Badge variant={role}>{role}</Badge>
         </div>
         {workspace.description && (
           <p className="text-sm text-slate-500 mb-4 line-clamp-2">{workspace.description}</p>

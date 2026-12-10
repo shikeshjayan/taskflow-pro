@@ -46,7 +46,7 @@ type BoardActions = {
     description?: string;
     workspaceId: string;
     background?: string;
-  }) => Promise<void>;
+  }) => Promise<Board>;
   updateBoard: (id: string, body: { title?: string; description?: string; background?: string }) => Promise<void>;
   deleteBoard: (id: string) => Promise<void>;
   setCurrentBoard: (board: Board | null) => void;
@@ -184,6 +184,7 @@ export const useBoardStore = create<BoardState & BoardActions>((set, get) => ({
         boards: [...state.boards, board],
         loading: { ...get().loading, createBoard: false },
       }));
+      return board;
     } catch (err: unknown) {
       set({
         error: extractErrorMessage(err),

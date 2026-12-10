@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Edit2, Search, X } from 'lucide-react';
 import { useBoardStore } from '@/store/boardStore';
 import { useAuthStore } from '@/store/authStore';
+import { getUserRoleInWorkspace } from '@/utils/workspaceHelpers';
 import { Topbar } from '@/components/layout/Topbar';
 import { Dropdown } from '@/components/ui/Dropdown';
 import { Button } from '@/components/ui/Button';
@@ -98,12 +99,9 @@ export const BoardHeader = ({ title, members }: BoardHeaderProps) => {
     }
   };
 
-  const isOwner = currentWorkspace?.owner === user?._id;
-  const isAdminMember =
-    currentWorkspace?.members.some(
-      (m) => typeof m.user !== 'string' && m.user._id === user?._id && m.role === 'Admin'
-    ) ?? false;
-  const isAdmin = isOwner || isAdminMember;
+  const isAdmin = currentWorkspace
+    ? getUserRoleInWorkspace(currentWorkspace, user?._id) === 'Admin'
+    : false;
 
   const boardDropdownItems = [
     {
